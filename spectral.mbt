@@ -9,11 +9,22 @@ pub struct SpectralField {
   priv bytes : Bytes
   priv packing : Packing
   priv payload : Int32
-  priv real_zero : Double
+  priv layout : SpectralLayout
 }
 
 ///|
-/// Open a 3.50 / 5.50 field for random access to its coefficients.
+priv enum SpectralLayout {
+  Simple(Double)
+  Complex(
+    subset~ : Int32,
+    precision~ : Int32,
+    codes~ : Int32,
+    exponent~ : Double,
+  )
+}
+
+///|
+/// Open a 3.50 field with simple or complex spherical harmonic packing.
 pub fn Archive::decode_spectral(
   self : Archive,
   index : Int32,
@@ -21,14 +32,16 @@ pub fn Archive::decode_spectral(
   let field = self.field(index)
   let grid = field.grid_definition.offset
   let representation = field.representation.offset
-  if u16(self.bytes, grid + 12) != 50 ||
-    u16(self.bytes, representation + 9) != 50 {
+  let template = u16(self.bytes, representation + 9)
+  if u16(self.bytes, grid + 12) != 50 || (template != 50 && template != 51) {
     raise Unsupported(
       representation + 9,
-      "expected GRIB2 templates 3.50 and 5.50",
+      "expected GRIB2 template 3.50 with 5.50 or 5.51",
     )
   }
-  if field.grid_definition.length != 28 || field.representation.length != 24 {
+  let definition_size = if template == 50 { 24 } else { 35 }
+  if field.grid_definition.length != 28 ||
+    field.representation.length != definition_size {
     raise Invalid(grid, "invalid spectral template length")
   }
   if byte_at(self.bytes, grid + 5) != 0 || byte_at(self.bytes, grid + 10) != 0 {
@@ -41,17 +54,14 @@ pub fn Archive::decode_spectral(
     byte_at(self.bytes, field.bitmap.offset + 5) != 255 {
     raise Invalid(field.bitmap.offset, "spectral fields cannot use a bitmap")
   }
-  let packing = parse_packing(self.bytes, field)
+  let packing = parse_integer_header(
+    self.bytes,
+    field.representation,
+    field.data.length,
+  )
   if packing.count == 0 ||
     packing.count.to_uint64() != unsigned(self.bytes, grid + 6, 4) {
     raise Invalid(grid + 6, "spectral coefficient counts disagree")
-  }
-  let packed_bits = (packing.count - 1).to_int64() * packing.width.to_int64()
-  if (packed_bits + 7L) / 8L != (field.data.length - 5).to_int64() {
-    raise Invalid(
-      field.data.offset,
-      "spectral payload length disagrees with count",
-    )
   }
   let j = bounded_int(unsigned(self.bytes, grid + 14, 4), grid + 14)
   let k = bounded_int(unsigned(self.bytes, grid + 18, 4), grid + 18)
@@ -72,6 +82,54 @@ pub fn Archive::decode_spectral(
       "triangular truncation disagrees with coefficient count",
     )
   }
+  let payload = field.data.offset + 5
+  let (layout, skipped, prefix) = if template == 50 {
+    let zero = ieee_value(self.bytes, representation + 20, 4)
+    (Simple(zero), 1, 0)
+  } else {
+    let subset = u16(self.bytes, representation + 24)
+    if j != k ||
+      j != m ||
+      subset != u16(self.bytes, representation + 26) ||
+      subset != u16(self.bytes, representation + 28) {
+      raise Unsupported(
+        representation + 24,
+        "complex spectral packing requires triangular truncations",
+      )
+    }
+    let count = bounded_int(
+      unsigned(self.bytes, representation + 30, 4),
+      representation + 30,
+    )
+    if subset > j ||
+      (subset.to_int64() + 1L) * (subset.to_int64() + 2L) != count.to_int64() {
+      raise Invalid(representation + 30, "invalid spectral subset size")
+    }
+    let precision = match byte_at(self.bytes, representation + 34) {
+      1 => 4
+      2 => 8
+      _ =>
+        raise Unsupported(
+          representation + 34,
+          "unsupported spectral subset precision",
+        )
+    }
+    if count > (field.data.length - 5) / precision {
+      raise Invalid(payload, "truncated spectral subset")
+    }
+    let exponent = signed_magnitude(self.bytes, representation + 20, 4).to_double() /
+      1000000.0
+    let codes = payload + count * precision
+    (Complex(subset~, precision~, codes~, exponent~), count, count * precision)
+  }
+  let packed_bits = (packing.count - skipped).to_int64() *
+    packing.width.to_int64()
+  if (packed_bits + 7L) / 8L != (field.data.length - 5 - prefix).to_int64() {
+    raise Invalid(
+      field.data.offset,
+      "spectral payload length disagrees with count",
+    )
+  }
   {
     j,
     k,
@@ -80,11 +138,8 @@ pub fn Archive::decode_spectral(
     representation_mode,
     bytes: self.bytes,
     packing,
-    payload: field.data.offset + 5,
-    real_zero: ieee_single(
-      unsigned(self.bytes, representation + 20, 4),
-      representation + 20,
-    ),
+    payload,
+    layout,
   }
 }
 
@@ -94,7 +149,7 @@ pub fn SpectralField::coefficient_count(self : SpectralField) -> Int32 {
 }
 
 ///|
-/// Coefficient zero comes from Section 5. Remaining coefficients use Section 7.
+/// Real and imaginary components alternate in increasing degree within each order.
 pub fn SpectralField::coefficient(
   self : SpectralField,
   index : Int32,
@@ -102,16 +157,60 @@ pub fn SpectralField::coefficient(
   if index < 0 || index >= self.packing.count {
     raise Invalid(self.payload, "spectral coefficient index out of bounds")
   }
-  if index == 0 {
-    return self.real_zero
+  match self.layout {
+    Simple(zero) => {
+      if index == 0 {
+        return zero
+      }
+      let code = packed_integer(
+        self.bytes,
+        self.payload,
+        index - 1,
+        self.packing.width,
+      )
+      decode_value(self.payload, self.packing, code)
+    }
+    Complex(subset~, precision~, codes~, exponent~) => {
+      // Each order m contributes 2*(J-m+1) consecutive components.
+      let mut order = 0
+      let mut end = self.j + 1
+      while order + 1 < end {
+        let mid = (order + end) / 2
+        if mid * (2 * self.j + 3 - mid) <= index {
+          order = mid
+        } else {
+          end = mid
+        }
+      }
+      let within = index - order * (2 * self.j + 3 - order)
+      let degree = order + within / 2
+      let before = order.min(subset + 1)
+      let prefix = before * (2 * subset + 3 - before)
+      if degree <= subset {
+        return ieee_value(
+          self.bytes,
+          self.payload + (prefix + within) * precision,
+          precision,
+        )
+      }
+      // For real fields, zonal harmonics have no imaginary component.
+      // Quantizing zero against a negative reference can introduce a residual.
+      if order == 0 && index % 2 == 1 {
+        return 0.0
+      }
+      let packed = index - prefix - 2 * (subset + 1 - order).max(0)
+      let code = packed_integer(self.bytes, codes, packed, self.packing.width)
+      let scaled = decode_value(codes, self.packing, code)
+      let n = degree.to_double()
+      let result = scaled * @math.pow(n * (n + 1.0), -exponent)
+      if result.is_nan() || result.is_inf() {
+        raise Invalid(
+          codes, "nonfinite spectral coefficient after Laplacian scaling",
+        )
+      }
+      result
+    }
   }
-  let code = packed_integer(
-    self.bytes,
-    self.payload,
-    index - 1,
-    self.packing.width,
-  )
-  decode_value(self.payload, self.packing, code)
 }
 
 ///|
@@ -148,16 +247,7 @@ pub fn encode_spectral_simple(
     ((codes.length().to_int64() * width.to_int64() + 7L) / 8L).to_int()
   let writer : BinaryWriter = { bytes: [], }
   writer.start_message(product, 16 + 21 + 28 + 34 + 24 + 6 + data_length + 4)
-  writer.section(3, 28)
-  writer.octet(0)
-  writer.integer(count.reinterpret_as_uint64(), 4)
-  writer.zeros(2)
-  writer.integer(50UL, 2)
-  for _ in 0..<3 {
-    writer.integer(truncation.to_uint64(), 4)
-  }
-  writer.octet(1)
-  writer.octet(1)
+  writer.triangular_grid(truncation, count)
   writer.product(product)
   writer.section(5, 24)
   writer.integer(count.reinterpret_as_uint64(), 4)
@@ -172,6 +262,167 @@ pub fn encode_spectral_simple(
   writer.section(7, data_length)
   let bits : BitWriter = { target: writer, pending: 0UL, bits: 0, }
   for code in codes {
+    bits.append(code.to_uint64(), width)
+  }
+  bits.finish()
+  writer.literal(b"7777")
+  Bytes::from_array(writer.bytes[:])
+}
+
+///|
+fn BinaryWriter::triangular_grid(
+  self : BinaryWriter,
+  truncation : Int32,
+  count : Int64,
+) -> Unit {
+  self.section(3, 28)
+  self.octet(0)
+  self.integer(count.reinterpret_as_uint64(), 4)
+  self.zeros(2)
+  self.integer(50UL, 2)
+  for _ in 0..<3 {
+    self.integer(truncation.to_uint64(), 4)
+  }
+  self.octet(1)
+  self.octet(1)
+}
+
+///|
+/// Write a triangular 5.51 spectrum in alternating real/imaginary order.
+/// The inner triangle is IEEE32. The remaining degrees are quantized to
+/// width bits after applying the optional Laplacian exponent in millionths.
+pub fn encode_spectral_complex(
+  truncation : Int32,
+  subset : Int32,
+  product : ProductSpec,
+  coefficients : Array[Double],
+  width~ : Int32 = 16,
+  laplacian_micro~ : Int32 = 0,
+) -> Bytes raise GribError {
+  validate_product(product)
+  if subset < 0 ||
+    subset >= truncation ||
+    width < 1 ||
+    width > 32 ||
+    laplacian_micro == -2147483648 {
+    raise Invalid(0, "invalid complex spectral encoding parameters")
+  }
+  let order = truncation.to_int64()
+  let count = (order + 1L) * (order + 2L)
+  if count != coefficients.length().to_int64() || count > 10000000L {
+    raise Invalid(
+      0, "complex spectral count disagrees with truncation or exceeds limit",
+    )
+  }
+  let subset_count = (subset + 1) * (subset + 2)
+  let packed_count = coefficients.length() - subset_count
+  let scaled = FixedArray::make(packed_count, 0.0)
+  let factors = FixedArray::make(truncation + 1, 1.0)
+  for degree in (subset + 1)..<(truncation + 1) {
+    let n = degree.to_double()
+    let factor = @math.pow(
+      n * (n + 1.0),
+      laplacian_micro.to_double() / 1000000.0,
+    )
+    if factor == 0.0 || factor.is_inf() || (1.0 / factor).is_inf() {
+      raise Invalid(degree, "Laplacian multiplier outside Double range")
+    }
+    factors[degree] = factor
+  }
+  let prefix : BinaryWriter = { bytes: [], }
+  let mut index = 0
+  let mut packed = 0
+  let mut minimum = 0.0
+  let mut maximum = 0.0
+  for m in 0..<(truncation + 1) {
+    for n in m..<(truncation + 1) {
+      for part in 0..<2 {
+        let value = coefficients[index]
+        if value.is_nan() ||
+          value.is_inf() ||
+          (m == 0 && part == 1 && value != 0.0) {
+          raise Invalid(index, "invalid spherical harmonic component")
+        }
+        if n <= subset {
+          let single = Float::from_double(value)
+          if single.is_inf() {
+            raise Invalid(index, "subset value exceeds IEEE32")
+          }
+          prefix.integer(single.reinterpret_as_uint().to_uint64(), 4)
+        } else {
+          let sample = value * factors[n]
+          if sample.is_inf() {
+            raise Invalid(index, "scaled coefficient overflow")
+          }
+          scaled[packed] = sample
+          if sample < minimum {
+            minimum = sample
+          }
+          if sample > maximum {
+            maximum = sample
+          }
+          packed += 1
+        }
+        index += 1
+      }
+    }
+  }
+  // Zero is included in the packed zonal imaginary components, so the
+  // minimum is non-positive. Round the IEEE32 reference towards -infinity.
+  let mut reference = Float::from_double(minimum)
+  if reference.to_double() > minimum {
+    reference = Float::reinterpret_from_uint(
+      reference.reinterpret_as_uint() + 1U,
+    )
+  }
+  if reference.is_inf() {
+    raise Invalid(0, "spectral reference exceeds IEEE32")
+  }
+  let range = maximum - reference.to_double()
+  if range.is_inf() {
+    raise Invalid(0, "spectral range exceeds Double")
+  }
+  let limit = ((1UL << width) - 1UL).to_double()
+  let mut exponent = 0
+  let mut step = 1.0
+  if range > 0.0 {
+    while range / step > limit {
+      exponent += 1
+      step *= 2.0
+      if step.is_inf() {
+        raise Invalid(0, "spectral binary scale overflow")
+      }
+    }
+    while exponent > -1074 && range / (step * 0.5) <= limit {
+      exponent -= 1
+      step *= 0.5
+    }
+  }
+  let length = 5 + prefix.bytes.length() + (packed_count * width + 7) / 8
+  let writer : BinaryWriter = { bytes: [], }
+  writer.start_message(product, 16 + 21 + 28 + 34 + 35 + 6 + length + 4)
+  writer.triangular_grid(truncation, count)
+  writer.product(product)
+  writer.section(5, 35)
+  writer.integer(count.reinterpret_as_uint64(), 4)
+  writer.integer(51UL, 2)
+  writer.integer(reference.reinterpret_as_uint().to_uint64(), 4)
+  writer.integer(signed_code(exponent, 2), 2)
+  writer.zeros(2)
+  writer.octet(width)
+  writer.integer(signed_code(laplacian_micro, 4), 4)
+  for _ in 0..<3 {
+    writer.integer(subset.to_uint64(), 2)
+  }
+  writer.integer(subset_count.to_uint64(), 4)
+  writer.octet(1)
+  writer.section(6, 6)
+  writer.octet(255)
+  writer.section(7, length)
+  writer.literal(Bytes::from_array(prefix.bytes[:]))
+  let bits : BitWriter = { target: writer, pending: 0UL, bits: 0, }
+  for sample in scaled {
+    let code = ((sample - reference.to_double()) / step).round()
     bits.append(code.to_uint64(), width)
   }
   bits.finish()

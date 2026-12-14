@@ -10,7 +10,29 @@ import numpy as np
 ENCODER = Path("_build/js/debug/build/examples/encode/encode.js")
 
 
+def verify_grouped():
+    stream = subprocess.check_output(["node", str(ENCODER), "--grouped"])
+    indices = np.arange(146)
+    mask = indices % 17 != 1
+    expected = np.where(indices < 70, 550, 500 + indices ** 2 % 91) / 2
+    for order in (0, 1, 2):
+        size = int.from_bytes(stream[8:16], "big")
+        gid = eccodes.codes_new_from_message(stream[:size])
+        stream = stream[size:]
+        try:
+            assert eccodes.codes_get(gid, "dataRepresentationTemplateNumber") == (3 if order else 2)
+            if order:
+                assert eccodes.codes_get(gid, "orderOfSpatialDifferencing") == order
+            np.testing.assert_array_equal(eccodes.codes_get_array(gid, "bitmap"), mask)
+            np.testing.assert_array_equal(eccodes.codes_get_values(gid)[mask], expected[mask])
+        finally:
+            eccodes.codes_release(gid)
+    assert not stream
+    print("5.2 and 5.3 (both orders): 3 x 146 points, bitmap and partial final group checked")
+
+
 def main():
+    verify_grouped()
     encoded = subprocess.check_output(["node", str(ENCODER)])
     start = 0
     results = []

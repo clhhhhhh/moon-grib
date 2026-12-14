@@ -1,4 +1,4 @@
-"""Cross-check GRIB2 3.50 / 5.50 spectral coefficients in both directions."""
+"""Cross-check GRIB2 3.50 / 5.50 and 5.51 in both directions."""
 
 import csv
 import io
@@ -14,9 +14,56 @@ from verify_eccodes import CLI, invoke
 from verify_encoded import ENCODER
 
 
+def verify_complex(path):
+    for precision in (0, 1, 2):
+        gid = eccodes.codes_grib_new_from_samples("sh_sfc_grib2")
+        try:
+            size = eccodes.codes_get(gid, "numberOfDataPoints")
+            if precision:
+                eccodes.codes_set(gid, "unpackedSubsetPrecision", precision)
+                eccodes.codes_set(gid, "bitsPerValue", 12)
+                source = np.sin(np.arange(size))
+                source[1:2 * (eccodes.codes_get(gid, "J") + 1):2] = 0
+                eccodes.codes_set_values(gid, source)
+            fixture = eccodes.codes_get_message(gid)
+            path.write_bytes(fixture)
+            assert eccodes.codes_get(gid, "dataRepresentationTemplateNumber") == 51
+            expected = eccodes.codes_get_values(gid)
+            rows = list(csv.DictReader(io.StringIO(invoke("spectral", path, 0))))
+            np.testing.assert_allclose([float(row["coefficient"]) for row in rows],
+                                       expected, rtol=1e-11, atol=1e-11)
+            assert json.loads(invoke("verify", path))["status"] == "ready"
+        finally:
+            eccodes.codes_release(gid)
+
+    sections = {}
+    at = 16
+    while at < len(fixture) - 4:
+        sections[fixture[at + 4]] = at
+        at += int.from_bytes(fixture[at:at + 4], "big")
+    for section, offset, value in [(3, 13, 0), (5, 33, 0), (5, 34, 3), (5, 19, 8)]:
+        invalid = bytearray(fixture)
+        invalid[sections[section] + offset] = value
+        path.write_bytes(invalid)
+        result = subprocess.run(["node", str(CLI), "verify", str(path)], capture_output=True)
+        assert result.returncode == 2 and json.loads(result.stdout)["status"] != "ready"
+
+    message = subprocess.check_output(["node", str(ENCODER), "--complex-spectral"])
+    gid = eccodes.codes_new_from_message(message)
+    try:
+        assert eccodes.codes_get(gid, "dataRepresentationTemplateNumber") == 51
+        np.testing.assert_allclose(eccodes.codes_get_values(gid),
+                                   [42.125, 0, -1.5, 0, 3.5, 0, 1.25, 0.5, -4, 2, 6, -1.5],
+                                   rtol=1e-12, atol=1e-12)
+    finally:
+        eccodes.codes_release(gid)
+    print(f"GRIB2 5.51: 3 x {size} coefficients read, 12 written, 4 invalid inputs rejected")
+
+
 def main():
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "spectral.grib2"
+        verify_complex(path)
         gid = eccodes.codes_grib_new_from_samples("sh_sfc_grib2")
         try:
             size = eccodes.codes_get(gid, "numberOfDataPoints")

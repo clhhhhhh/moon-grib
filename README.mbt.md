@@ -31,7 +31,8 @@ moon run cmd/main --target js -- raster sample.grib2 0 119.5 29.7 120.6 30.7 asc
 | 读取文件范围 | `range-window` 按需读取 5.0 和 5.4 的偏移区间，`range-inventory` 仅读取消息结构和元数据 |
 | 查询和比较 | `point`、`stats`、`estimate`、`profile`、`compare`。支持最近邻、双线性插值和缺测策略 |
 | 时间轴 | 支持瞬时产品的有效时刻、点位和区域时间序列，`interval` 展示模板 4.8–4.12 的区间与统计描述 |
-| 谱系数 | `spectral FILE FIELD` 读取 3.50 / 5.50 的球谐系数，`encode_spectral_simple` 支持三角截断谱场编码 |
+| 谱系数 | `spectral FILE FIELD` 读取 3.50 搭配 5.50 或三角截断 5.51 的球谐系数。用 `encode_spectral_simple` 和 `encode_spectral_complex` 写出三角截断谱场 |
+| 分组编码 | `encode_grouped` 用于规则经纬网格，`order=0` 写出 5.2，`order=1` 或 `order=2` 写出 5.3。缺测位置使用位图 |
 | 导出和编码 | 窗口 CSV、JSON Lines、ASCII Grid、PGM。MoonBit API 可编码规则经纬网格的简单整数打包、IEEE64、PNG、无符号 CCSDS 或 8 位代表值游程 |
 
 库入口 `open_indexed` 接受 `ByteSource` 回调，可以从本地文件或其他支持定位偏移的数据源读取。范围查询合并相邻字节段，位图存在时先构建缺测值索引。空间差分采用预处理与检查点恢复。PNG 在内存中解压整个数据段，最多接受 1000 万个已打包值。CLI 支持的具体命令可直接运行 `moon run cmd/main --target js` 查看。

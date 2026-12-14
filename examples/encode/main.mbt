@@ -29,6 +29,42 @@ fn main raise {
     level_kind: 103,
     level_value: Some(2),
   }
+  if @env.args()[2:] is ["--grouped"] {
+    let wide = { ..grid, columns: 73, }
+    let values : Array[UInt32?] = Array::makei(146, i => {
+      if i % 17 == 1 {
+        None
+      } else if i < 70 {
+        Some(550U)
+      } else {
+        Some((500 + i * i % 91).reinterpret_as_uint())
+      }
+    })
+    for order in 0..<3 {
+      write_stdout(
+        @grib.encode_grouped(
+          wide,
+          product,
+          { binary_scale: -1, decimal_scale: 0, },
+          values,
+          order~,
+        ),
+      )
+    }
+    return
+  }
+  if @env.args()[2:] is ["--complex-spectral"] {
+    write_stdout(
+      @grib.encode_spectral_complex(
+        2,
+        1,
+        product,
+        [42.125, 0.0, -1.5, 0.0, 3.5, 0.0, 1.25, 0.5, -4.0, 2.0, 6.0, -1.5],
+        laplacian_micro=1000000,
+      ),
+    )
+    return
+  }
   if @env.args()[2:] is ["--spectral"] {
     write_stdout(
       @grib.encode_spectral_simple(

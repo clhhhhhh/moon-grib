@@ -21,7 +21,7 @@ pub fn Archive::validate(
     let result = try {
       let metadata = self.metadata(index)
       ignore(self.aggregation_interval(index))
-      if metadata.packing_template == 50 {
+      if metadata.packing_template == 50 || metadata.packing_template == 51 {
         let field = self.decode_spectral(index)
         if decode_values {
           for i in 0..<field.coefficient_count() {
