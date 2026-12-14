@@ -53,7 +53,11 @@ fn parse_packing_definition(
 ) -> Packing raise GribError {
   let at = representation.offset
   let template = u16(bytes, at + 9)
-  if template != 0 && template != 2 && template != 3 && template != 41 {
+  if template != 0 &&
+    template != 2 &&
+    template != 3 &&
+    template != 41 &&
+    template != 50 {
     raise Unsupported(
       at + 9,
       "unsupported packing template 5." + template.to_string(),

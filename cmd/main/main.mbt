@@ -51,6 +51,13 @@ fn main {
           println(archive.metadata(i).json().stringify())
         }
       }
+      ["spectral", path, index] => {
+        let field = load(path).decode_spectral(parse_index(index))
+        println("index,coefficient")
+        for i in 0..<field.coefficient_count() {
+          println(i.to_string() + "," + field.coefficient(i).to_string())
+        }
+      }
       [
         "window"
         | "stats"
@@ -153,7 +160,7 @@ fn main {
         )
       _ =>
         raise @grib.Invalid(
-          0, "Usage: resample FILE FIELD ROWS COLUMNS NORTH WEST DY DX MODE FORMAT | area-stats FILE FIELD WEST SOUTH EAST NORTH | point-series FILE DISC CAT PARAM LAT LON START END MODE | regional-series FILE DISC CAT PARAM WEST SOUTH EAST NORTH START END | interval FILE FIELD | raster FILE FIELD WEST SOUTH EAST NORTH FORMAT | inventory FILE | range-inventory FILE | extract-message FILE FIELD | field-span FILE FIELD | select FILE DISCIPLINE CATEGORY PARAMETER LEVEL | estimate FILE FIELD LAT LON MODE | profile FILE FIELD LAT1 LON1 LAT2 LON2 POINTS MODE | compare LEFT LFIELD RIGHT RFIELD WEST SOUTH EAST NORTH TOLERANCE | verify FILE | point FILE FIELD ROW COLUMN | window|stats|range-window|scan-window FILE FIELD WEST SOUTH EAST NORTH",
+          0, "Usage: resample FILE FIELD ROWS COLUMNS NORTH WEST DY DX MODE FORMAT | area-stats FILE FIELD WEST SOUTH EAST NORTH | point-series FILE DISC CAT PARAM LAT LON START END MODE | regional-series FILE DISC CAT PARAM WEST SOUTH EAST NORTH START END | interval FILE FIELD | raster FILE FIELD WEST SOUTH EAST NORTH FORMAT | spectral FILE FIELD | inventory FILE | range-inventory FILE | extract-message FILE FIELD | field-span FILE FIELD | select FILE DISCIPLINE CATEGORY PARAMETER LEVEL | estimate FILE FIELD LAT LON MODE | profile FILE FIELD LAT1 LON1 LAT2 LON2 POINTS MODE | compare LEFT LFIELD RIGHT RFIELD WEST SOUTH EAST NORTH TOLERANCE | verify FILE | point FILE FIELD ROW COLUMN | window|stats|range-window|scan-window FILE FIELD WEST SOUTH EAST NORTH",
         )
     }
   } catch {

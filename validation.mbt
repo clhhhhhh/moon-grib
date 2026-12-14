@@ -19,14 +19,24 @@ pub fn Archive::validate(
   let diagnostics : Array[FieldDiagnostic] = []
   for index in 0..<self.field_count() {
     let result = try {
-      ignore(self.metadata(index))
-      let field = self.decode(index)
-      if decode_values {
-        let (rows, columns) = field.dimensions()
-        let cursor = field.difference.map(_ => difference_cursor())
-        for row in 0..<rows {
-          for column in 0..<columns {
-            ignore(field.at_cursor(row, column, cursor))
+      let metadata = self.metadata(index)
+      ignore(self.aggregation_interval(index))
+      if metadata.packing_template == 50 {
+        let field = self.decode_spectral(index)
+        if decode_values {
+          for i in 0..<field.coefficient_count() {
+            ignore(field.coefficient(i))
+          }
+        }
+      } else {
+        let field = self.decode(index)
+        if decode_values {
+          let (rows, columns) = field.dimensions()
+          let cursor = field.difference.map(_ => difference_cursor())
+          for row in 0..<rows {
+            for column in 0..<columns {
+              ignore(field.at_cursor(row, column, cursor))
+            }
           }
         }
       }

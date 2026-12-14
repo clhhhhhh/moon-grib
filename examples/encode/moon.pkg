@@ -1,5 +1,6 @@
 import {
   "clhhhhhh/moon-grib" @grib,
+  "moonbitlang/core/env",
 }
 
 pkgtype(kind: "executable")

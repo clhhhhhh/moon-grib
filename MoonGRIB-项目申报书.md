@@ -5,7 +5,7 @@
 - 项目名称：MoonGRIB，基于 MoonBit 的 GRIB2 格点数据读取与窗口查询库
 - 参赛者：clhhhhhh
 - GitHub 仓库：[clhhhhhh/moon-grib](https://github.com/clhhhhhh/moon-grib)
-- Mooncakes 包：[clhhhhhh/moon-grib@0.1.1](https://mooncakes.io/docs/clhhhhhh/moon-grib)
+- Mooncakes 包：[clhhhhhh/moon-grib@0.1.2](https://mooncakes.io/docs/clhhhhhh/moon-grib)
 - 项目方向：气象与地理数据处理，以 MoonBit 独立实现，参考 WMO GRIB2 标准
 
 ## 项目简介
@@ -26,6 +26,8 @@
 复验用同一份 2 米气温场生成简单打包（5.0）、复杂打包（5.2）、空间差分（5.3）、IEEE（5.4）和 PNG（5.41）文件。五种输入各核对 576 个格点，其中 83 个缺测。五份 CSV 输出逐字节一致，坐标、数值和缺测位置均与 ecCodes 一致。另用 ecCodes 读取 MoonGRIB 生成的 PNG 字段。测试已纳入 CI。[复现脚本](examples/verify_eccodes.py)
 
 当前覆盖及验证结果以[合规矩阵](GRIB2-CONFORMANCE.md)为准。完整标准符合性仍是最终目标，JPEG 2000、CCSDS、其他网格及产品模板仍有待补齐。
+
+有些预报数据以球谐系数交付。库可读取 3.50 / 5.50 的谱系数并写出三角截断谱场。以 ecCodes 为对照核验了两种读写方向。概率和百分位预报也可以查询统计区间。[谱系数复现脚本](examples/verify_spectral.py)
 
 ## 参考规范与许可
 

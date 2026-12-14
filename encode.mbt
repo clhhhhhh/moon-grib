@@ -292,15 +292,24 @@ fn message_writer(
     bitmap.section_size() +
     data_length +
     4
-  writer.literal(b"GRIB")
-  writer.zeros(2)
-  writer.octet(product.variable.discipline)
-  writer.octet(2)
-  writer.integer(length.to_uint64(), 8)
-  writer.identification(product)
+  writer.start_message(product, length)
   writer.grid(grid, bitmap.points)
   writer.product(product)
   writer
+}
+
+///|
+fn BinaryWriter::start_message(
+  self : BinaryWriter,
+  product : ProductSpec,
+  length : Int32,
+) -> Unit {
+  self.literal(b"GRIB")
+  self.zeros(2)
+  self.octet(product.variable.discipline)
+  self.octet(2)
+  self.integer(length.to_uint64(), 8)
+  self.identification(product)
 }
 
 ///|

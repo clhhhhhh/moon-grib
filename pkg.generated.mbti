@@ -14,6 +14,8 @@ pub fn encode_png(RegularGridSpec, ProductSpec, IntegerPackingSpec, Array[UInt32
 
 pub fn encode_simple(RegularGridSpec, ProductSpec, IntegerPackingSpec, Array[UInt32?]) -> Bytes raise GribError
 
+pub fn encode_spectral_simple(Int32, ProductSpec, IntegerPackingSpec, Float, Array[UInt32]) -> Bytes raise GribError
+
 pub fn open_archive(Bytes) -> Archive raise GribError
 
 pub fn open_indexed(ByteSource) -> IndexedArchive raise GribError
@@ -45,6 +47,7 @@ pub struct Archive {
 }
 pub fn Archive::aggregation_interval(Self, Int32) -> AggregationInterval? raise GribError
 pub fn Archive::decode(Self, Int32) -> DecodedField raise GribError
+pub fn Archive::decode_spectral(Self, Int32) -> SpectralField raise GribError
 pub fn Archive::field(Self, Int32) -> Field raise GribError
 pub fn Archive::field_count(Self) -> Int32
 pub fn Archive::grid(Self, Int32) -> Grid raise GribError
@@ -320,6 +323,17 @@ pub(all) struct Span {
   offset : Int32
   length : Int32
 }
+
+pub struct SpectralField {
+  j : Int32
+  k : Int32
+  m : Int32
+  representation_type : Int32
+  representation_mode : Int32
+  // private fields
+}
+pub fn SpectralField::coefficient(Self, Int32) -> Double raise GribError
+pub fn SpectralField::coefficient_count(Self) -> Int32
 
 pub(all) struct StatisticalRange {
   process : Int32

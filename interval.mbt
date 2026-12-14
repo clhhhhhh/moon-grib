@@ -45,6 +45,8 @@ pub fn Archive::aggregation_interval(
   let at = field.product_definition.offset
   let time_start = match u16(self.bytes, at + 7) {
     8 => 34
+    9 => 47
+    10 => 35
     11 => 37
     12 => 36
     _ => return None

@@ -136,7 +136,7 @@ fn metadata_from_headers(
   }
   let product_template = u16(product_bytes, product + 7)
   let common = match product_template {
-    0 | 1 | 2 | 8 | 11 | 12 => true
+    0 | 1 | 2 | 5 | 6 | 8 | 9 | 10 | 11 | 12 => true
     _ => false
   }
   if common && field.product_definition.length < 34 {

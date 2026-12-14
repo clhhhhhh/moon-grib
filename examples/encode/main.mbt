@@ -29,6 +29,18 @@ fn main raise {
     level_kind: 103,
     level_value: Some(2),
   }
+  if @env.args()[2:] is ["--spectral"] {
+    write_stdout(
+      @grib.encode_spectral_simple(
+        1,
+        product,
+        { binary_scale: -1, decimal_scale: 0, },
+        42.125,
+        [0U, 1U, 15U, 0U, 21U],
+      ),
+    )
+    return
+  }
   let simple = @grib.encode_simple(
     grid,
     product,

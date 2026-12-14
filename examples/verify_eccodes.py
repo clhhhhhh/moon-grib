@@ -135,7 +135,7 @@ def check_same_field(directory):
 
 
 def check_statistical_products(path):
-    for template in (8, 11, 12):
+    for template in (8, 9, 10, 11, 12):
         gid = eccodes.codes_grib_new_from_samples("regular_ll_sfc_grib2")
         try:
             keys = {"productDefinitionTemplateNumber": template, "dataDate": 20240228,
