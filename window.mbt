@@ -24,7 +24,7 @@ pub struct DecodedField {
   priv grouped : GroupedPacking?
   priv difference : DifferenceIndex?
   priv level_runs : Array[LevelRun]?
-  priv png_values : FixedArray[UInt32]?
+  priv compressed_values : FixedArray[UInt32]?
   priv ieee_width : Int32
   payload : Int32
 }
@@ -92,10 +92,10 @@ pub fn Archive::decode(
     } else {
       None
     },
-    png_values: if template == 41 {
-      parse_png(self.bytes, field.data, packing)
-    } else {
-      None
+    compressed_values: match template {
+      41 => parse_png(self.bytes, field.data, packing)
+      42 => parse_ccsds(self.bytes, field, packing)
+      _ => None
     },
     ieee_width,
     payload,
@@ -144,7 +144,7 @@ fn DecodedField::at_cursor(
         ),
       )
     Some(index) if self.level_runs is Some(runs) => level_run_value(runs, index)
-    Some(index) if self.png_values is Some(values) =>
+    Some(index) if self.compressed_values is Some(values) =>
       Some(decode_value(self.payload, self.packing, values[index].to_uint64()))
     Some(index) => {
       let integer = match self.grouped {

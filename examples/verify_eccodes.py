@@ -16,6 +16,7 @@ CLI = Path("_build/js/debug/build/cmd/main/main.js").resolve()
 PACKING_TEMPLATES = {
     "grid_simple": 0, "grid_complex": 2,
     "grid_complex_spatial_differencing": 3, "grid_ieee": 4, "grid_png": 41,
+    "grid_ccsds": 42,
 }
 
 

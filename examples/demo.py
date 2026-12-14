@@ -26,13 +26,14 @@ def main():
     fixture.write_bytes(subprocess.check_output(["node", str(ENCODER)]))
     inventory = run("range-inventory", fixture)
     records = [json.loads(line) for line in inventory.splitlines()]
-    assert [row["packing_template"] for row in records] == [0, 4, 200, 41]
+    assert [row["packing_template"] for row in records] == [0, 4, 200, 41, 42]
     assert all(row["parameter"] == 0 for row in records)
     (args.output / "inventory.jsonl").write_bytes(inventory)
 
     bounds = (100, 39, 102, 40)
     window = run("range-window", fixture, 0, *bounds)
     assert window == run("window", fixture, 3, *bounds)
+    assert window == run("window", fixture, 4, *bounds)
     points = list(csv.DictReader(io.StringIO(window.decode("utf-8"))))
     assert len(points) == 6 and sum(row["value"] == "" for row in points) == 1
     (args.output / "temperature.csv").write_bytes(window)

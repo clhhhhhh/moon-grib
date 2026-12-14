@@ -5,7 +5,7 @@
 - 项目名称：MoonGRIB，基于 MoonBit 的 GRIB2 格点数据读取与窗口查询库
 - 参赛者：clhhhhhh
 - GitHub 仓库：[clhhhhhh/moon-grib](https://github.com/clhhhhhh/moon-grib)
-- Mooncakes 包：[clhhhhhh/moon-grib@0.1.2](https://mooncakes.io/docs/clhhhhhh/moon-grib)
+- Mooncakes 包：[clhhhhhh/moon-grib@0.1.3](https://mooncakes.io/docs/clhhhhhh/moon-grib)
 - 项目方向：气象与地理数据处理，以 MoonBit 独立实现，参考 WMO GRIB2 标准
 
 ## 项目简介
@@ -15,17 +15,17 @@
 ## 当前实现
 
 - 按变量、层次和参考时间筛选字段，支持规则经纬网格、规则高斯网格和缺测位图。
-- 在内存中解码简单打包、复杂打包、空间差分、IEEE 浮点、PNG 和代表值游程打包。简单打包与 IEEE 打包还支持定位读取所需字节。
+- 在内存中解码简单打包、复杂打包、空间差分、IEEE 浮点、PNG、无符号 CCSDS 和代表值游程打包。简单打包与 IEEE 打包还支持定位读取所需字节。
 - 通过扫描顺序和打包偏移合并读取区间，支持跨日期变更线的窗口。为整字节对齐的常见行优先布局提供连续行段读取。
-- 提供点位插值、区域统计、时间序列与重采样，支持 CSV 和栅格导出，以及规则经纬网格的简单打包、IEEE64、PNG 和 8 位代表值游程编码。常见统计产品可查询 4.8、4.11 和 4.12 的统计区间。
+- 提供点位插值、区域统计、时间序列与重采样，支持 CSV 和栅格导出，以及规则经纬网格的简单打包、IEEE64、PNG、无符号 CCSDS 和 8 位代表值游程编码。常见统计产品可查询 4.8–4.12 的统计区间。
 
 ## 最终目标与验收
 
 最终交付目标是完整符合 WMO-No. 306 FM 92 GRIB Edition 2，覆盖选定 WMO 主表版本的全部有效标准模板、代码表和组合约束。上面的已实现范围是首个里程碑。接下来按消息与位图规则、网格和产品定义、数据表示与编解码的顺序补齐。
 预期交付 MoonBit 编解码库、窗口查询 CLI、Mooncakes 包、逐模板合规矩阵和可复现测试。验收逐项检查合法输入的解码和编码、异常输入诊断，以及与 ecCodes 的双向互操作。缺少对照实现的模板用按规范独立核验的向量验证。[合规计划](https://github.com/clhhhhhh/moon-grib/blob/main/GRIB2-CONFORMANCE.md)
-复验用同一份 2 米气温场生成简单打包（5.0）、复杂打包（5.2）、空间差分（5.3）、IEEE（5.4）和 PNG（5.41）文件。五种输入各核对 576 个格点，其中 83 个缺测。五份 CSV 输出逐字节一致，坐标、数值和缺测位置均与 ecCodes 一致。另用 ecCodes 读取 MoonGRIB 生成的 PNG 字段。测试已纳入 CI。[复现脚本](examples/verify_eccodes.py)
+复验用同一份 2 米气温场生成简单打包（5.0）、复杂打包（5.2）、空间差分（5.3）、IEEE（5.4）、PNG（5.41）和 CCSDS（5.42）文件。六种输入各核对 576 个格点，其中 83 个缺测。六份 CSV 输出逐字节一致，坐标、数值和缺测位置均与 ecCodes 一致。另用 ecCodes 读取 MoonGRIB 生成的 PNG 和 CCSDS 字段。测试已纳入 CI。[复现脚本](examples/verify_eccodes.py)
 
-当前覆盖及验证结果以[合规矩阵](GRIB2-CONFORMANCE.md)为准。完整标准符合性仍是最终目标，JPEG 2000、CCSDS、其他网格及产品模板仍有待补齐。
+当前覆盖及验证结果以[合规矩阵](GRIB2-CONFORMANCE.md)为准。完整标准符合性仍是最终目标，JPEG 2000、复杂打包谱系数、其他网格及产品模板仍有待补齐。
 
 有些预报数据以球谐系数交付。库可读取 3.50 / 5.50 的谱系数并写出三角截断谱场。以 ecCodes 为对照核验了两种读写方向。概率和百分位预报也可以查询统计区间。[谱系数复现脚本](examples/verify_spectral.py)
 
