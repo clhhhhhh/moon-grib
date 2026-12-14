@@ -51,5 +51,11 @@ fn main raise {
     Some(2),
     Some(1),
   ])
-  write_stdout(simple + ieee + levels)
+  let png = @grib.encode_png(
+    grid,
+    product,
+    { binary_scale: -1, decimal_scale: 0, },
+    [Some(550U), None, Some(552U), Some(554U), Some(556U), Some(558U)],
+  )
+  write_stdout(simple + ieee + levels + png)
 }

@@ -53,14 +53,17 @@ fn parse_packing_definition(
 ) -> Packing raise GribError {
   let at = representation.offset
   let template = u16(bytes, at + 9)
-  if template != 0 && template != 2 && template != 3 {
+  if template != 0 && template != 2 && template != 3 && template != 41 {
     raise Unsupported(
       at + 9,
       "unsupported packing template 5." + template.to_string(),
     )
   }
   if representation.length < 21 {
-    raise Invalid(at, "truncated simple packing definition")
+    raise Invalid(at, "truncated integer packing definition")
+  }
+  if template == 41 && representation.length != 21 {
+    raise Invalid(at, "invalid PNG packing definition length")
   }
   let count = bounded_int(unsigned(bytes, at + 5, 4), at + 5)
   let width = byte_at(bytes, at + 19)

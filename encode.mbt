@@ -340,6 +340,45 @@ fn BitWriter::finish(self : BitWriter) -> Unit {
 }
 
 ///|
+fn validate_integer_scales(scales : IntegerPackingSpec) -> Unit raise GribError {
+  if scales.binary_scale < -1074 ||
+    scales.binary_scale > 1023 ||
+    scales.decimal_scale < -308 ||
+    scales.decimal_scale > 308 {
+    raise Invalid(0, "scales are out of range")
+  }
+}
+
+///|
+fn largest_packed_width(values : Array[UInt32?]) -> Int32 {
+  let mut largest = 0UL
+  for candidate in values {
+    if candidate is Some(value) && value.to_uint64() > largest {
+      largest = value.to_uint64()
+    }
+  }
+  bit_width(largest)
+}
+
+///|
+fn BinaryWriter::integer_representation(
+  self : BinaryWriter,
+  template : Int32,
+  count : Int32,
+  scales : IntegerPackingSpec,
+  width : Int32,
+) -> Unit {
+  self.section(5, 21)
+  self.integer(count.to_uint64(), 4)
+  self.integer(template.to_uint64(), 2)
+  self.zeros(4)
+  self.integer(signed_code(scales.binary_scale, 2), 2)
+  self.integer(signed_code(scales.decimal_scale, 2), 2)
+  self.octet(width)
+  self.octet(0)
+}
+
+///|
 pub fn encode_simple(
   grid : RegularGridSpec,
   product : ProductSpec,
@@ -348,30 +387,13 @@ pub fn encode_simple(
 ) -> Bytes raise GribError {
   validate_grid_spec(grid, values.length())
   validate_product(product)
-  if scales.binary_scale < -1074 ||
-    scales.binary_scale > 1023 ||
-    scales.decimal_scale < -308 ||
-    scales.decimal_scale > 308 {
-    raise Invalid(0, "scales are out of range")
-  }
+  validate_integer_scales(scales)
   let bitmap = build_presence(values)
-  let mut largest = 0UL
-  for candidate in values {
-    if candidate is Some(value) && value.to_uint64() > largest {
-      largest = value.to_uint64()
-    }
-  }
-  let width = bit_width(largest)
+  let width = largest_packed_width(values)
   let data_length = 5 +
     ((bitmap.present.to_int64() * width.to_int64() + 7L) / 8L).to_int()
   let writer = message_writer(grid, product, bitmap, 21, data_length)
-  writer.section(5, 21)
-  writer.integer(bitmap.present.to_uint64(), 4)
-  writer.zeros(6)
-  writer.integer(signed_code(scales.binary_scale, 2), 2)
-  writer.integer(signed_code(scales.decimal_scale, 2), 2)
-  writer.octet(width)
-  writer.octet(0)
+  writer.integer_representation(0, bitmap.present, scales, width)
   writer.presence(bitmap)
   writer.section(7, data_length)
   let bits : BitWriter = { target: writer, pending: 0UL, bits: 0, }

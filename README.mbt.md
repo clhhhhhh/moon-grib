@@ -24,14 +24,14 @@ moon run cmd/main --target js -- raster sample.grib2 0 119.5 29.7 120.6 30.7 asc
 | 能力 | 入口或范围 |
 | --- | --- |
 | 文件和消息 | `open_archive` 从内存打开，`open_indexed` 按需读取。支持连续消息、消息内多字段、可选本地节和先前位图引用 |
-| 网格 | 规则经纬网格 3.0、规则高斯网格 3.40，支持正反方向、行列优先、交替扫描和缺测位图。缩减网格和交错网格超出当前范围 |
-| 内存读取 | 简单打包 5.0、通用组拆分 5.2、一阶及二阶空间差分 5.3、单精度或双精度 IEEE 5.4，以及带代表值的游程打包 5.200 |
+| 网格 | 规则经纬网格 3.0、规则高斯网格 3.40，支持正反方向、行列优先、交替扫描和缺测位图。规则经纬网可从无歧义的端点推算缺失步长。缩减网格和交错网格超出当前范围 |
+| 内存读取 | 简单打包 5.0、通用组拆分 5.2、一阶及二阶空间差分 5.3、单精度或双精度 IEEE 5.4，PNG 5.41，以及带代表值的游程打包 5.200 |
 | 读取文件范围 | `range-window` 按需读取 5.0 和 5.4 的偏移区间，`range-inventory` 仅读取消息结构和元数据 |
 | 查询和比较 | `point`、`stats`、`estimate`、`profile`、`compare`。支持最近邻、双线性插值和缺测策略 |
-| 时间轴 | 支持瞬时产品的有效时刻、点位和区域时间序列，`interval` 展示模板 4.8 的区间与统计描述 |
-| 导出和编码 | 窗口 CSV、JSON Lines、ASCII Grid、PGM。MoonBit API 可编码规则经纬网格的简单整数打包、IEEE64 或 8 位代表值游程 |
+| 时间轴 | 支持瞬时产品的有效时刻、点位和区域时间序列，`interval` 展示模板 4.8、4.11 和 4.12 的区间与统计描述 |
+| 导出和编码 | 窗口 CSV、JSON Lines、ASCII Grid、PGM。MoonBit API 可编码规则经纬网格的简单整数打包、IEEE64、PNG 或 8 位代表值游程 |
 
-库入口 `open_indexed` 接受 `ByteSource` 回调，可以从本地文件或其他支持定位偏移的数据源读取。范围查询合并相邻字节段，位图存在时先构建缺测值索引。空间差分采用预处理与检查点恢复，适用于内存读取路径。CLI 支持的具体命令可直接运行 `moon run cmd/main --target js` 查看。
+库入口 `open_indexed` 接受 `ByteSource` 回调，可以从本地文件或其他支持定位偏移的数据源读取。范围查询合并相邻字节段，位图存在时先构建缺测值索引。空间差分采用预处理与检查点恢复。PNG 在内存中解压整个数据段，最多接受 1000 万个已打包值。CLI 支持的具体命令可直接运行 `moon run cmd/main --target js` 查看。
 
 ## 验证与性能
 
@@ -41,11 +41,13 @@ Python 对照脚本使用 ECMWF ecCodes 和 NumPy。
 moon build --target js
 python examples/verify_eccodes.py
 python examples/verify_eccodes.py --same-field
+python examples/verify_png.py
+python examples/verify_encoded.py
 python examples/verify_level_runs.py
 python -B examples/benchmark_window.py
 ```
 
-[逐点验证结果](examples/verification.json)覆盖四种数据表示和两种网格。 [窗口基准](examples/benchmark_results.json)使用一个由 16 条消息组成的 11,522,864 字节文件。每次对照检查三种命令的 CSV 输出完全一致，墙钟时间采用五次独立 CLI 启动的中位数。
+[既有逐点验证结果](examples/verification.json)覆盖四种数据表示和两种网格。同字段实验和 PNG 边界样本见[合规矩阵](GRIB2-CONFORMANCE.md)。 [窗口基准](examples/benchmark_results.json)使用一个由 16 条消息组成的 11,522,864 字节文件。每次对照检查三种命令的 CSV 输出完全一致，墙钟时间采用五次独立 CLI 启动的中位数。
 
 | 窗口 | 格点数 | 整场解码后裁剪 | 内存内窗口解码 | 按范围读取 | 范围读取字节 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -56,7 +58,7 @@ python -B examples/benchmark_window.py
 
 格式说明见 [ECMWF GRIB2 模板](https://codes.ecmwf.int/grib/) 与 [ecCodes 文档](https://sites.ecmwf.int/docs/eccodes/)。许可证为 Apache-2.0。
 
-## Reproducible forecast example
+## 可复现的预报示例
 
 ```sh
 moon build --target js
@@ -64,9 +66,4 @@ python -B examples/demo.py ./forecast-demo
 python -B examples/verify_encoded.py
 ```
 
-The demo generates three GRIB2 fields for the same forecast, lists the fields,
-extracts a 3-by-2 region and writes a grayscale PGM preview. It checks the
-inventory, the missing cell and the image dimensions. The output directory
-also includes a CSV file and the input GRIB2. The separate ecCodes
-interoperability script checks both encoded messages, including the date
-rollover, grid coordinates, packed values and bitmap.
+示例生成同一时次的四种 GRIB2 字段，列出字段清单，提取 3 × 2 的温度窗口并导出 PGM。示例检查 PNG 和简单打包的窗口输出、缺测格点及图像尺寸。ecCodes 对照另行检查四条自编码消息的时间、坐标、数值和缺测状态。

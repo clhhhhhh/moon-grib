@@ -1,3 +1,8 @@
 import {
   "moonbitlang/core/math",
+  "moonbitlang/core/compress/zlib",
 }
+
+options(
+  "allow-experimental-packages": true,
+)

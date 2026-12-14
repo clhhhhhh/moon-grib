@@ -43,24 +43,34 @@ pub fn Archive::aggregation_interval(
 ) -> AggregationInterval? raise GribError {
   let field = self.field(index)
   let at = field.product_definition.offset
-  if u16(self.bytes, at + 7) != 8 {
-    return None
+  let time_start = match u16(self.bytes, at + 7) {
+    8 => 34
+    11 => 37
+    12 => 36
+    _ => return None
   }
-  if field.product_definition.length < 46 {
+  let descriptor_start = time_start + 12
+  if field.product_definition.length < descriptor_start {
     raise Invalid(at, "truncated statistical product template")
   }
-  let end = parse_time(self.bytes, at + 34)
-  let descriptors = byte_at(self.bytes, at + 41)
-  if descriptors == 0 || 46 + descriptors * 12 > field.product_definition.length {
-    raise Invalid(at + 41, "invalid statistical descriptor count")
+  let end = parse_time(self.bytes, at + time_start)
+  let descriptor_count = at + time_start + 7
+  let descriptors = byte_at(self.bytes, descriptor_count)
+  let coordinates = u16(self.bytes, at + 5)
+  if descriptors == 0 ||
+    descriptor_start + descriptors * 12 + coordinates * 4 !=
+    field.product_definition.length {
+    raise Invalid(
+      descriptor_count, "statistical descriptors or coordinate list disagree with section length",
+    )
   }
   let start = interval_start(self.metadata(index))
   if start is Some(time) && to_seconds(time) > to_seconds(end) {
-    raise Invalid(at + 34, "statistical interval ends before it starts")
+    raise Invalid(at + time_start, "statistical interval ends before it starts")
   }
   let ranges : Array[StatisticalRange] = []
   for i in 0..<descriptors {
-    let start = at + 46 + i * 12
+    let start = at + descriptor_start + i * 12
     ranges.push({
       process: byte_at(self.bytes, start),
       increment_type: byte_at(self.bytes, start + 1),
@@ -73,7 +83,7 @@ pub fn Archive::aggregation_interval(
   Some({
     start,
     end,
-    missing_inputs: available_uint(self.bytes, at + 42),
+    missing_inputs: available_uint(self.bytes, descriptor_count + 1),
     ranges,
   })
 }

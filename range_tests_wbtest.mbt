@@ -96,6 +96,44 @@ test "writer round trips IEEE values and simple integer codes" {
 }
 
 ///|
+test "PNG encoder preserves word widths and masked scan order" {
+  let (grid, product) = writer_specs()
+  let scales : IntegerPackingSpec = { binary_scale: 0, decimal_scale: 0, }
+  for
+    (width, maximum) in [
+      (0, 0U),
+      (1, 1U),
+      (2, 3U),
+      (4, 9U),
+      (8, 129U),
+      (16, 32769U),
+      (24, 8388609U),
+      (32, 4294967295U),
+    ] {
+    for
+      values in [
+        [Some(0U), Some(maximum), Some(0U), Some(maximum)],
+        [Some(maximum), None, Some(maximum), Some(0U)],
+      ] {
+      let archive = open_archive(encode_png(grid, product, scales, values))
+      let representation = archive.field(0).representation
+      assert_eq(byte_at(archive.bytes, representation.offset + 19), width)
+      let field = archive.decode(0)
+      for i, value in values {
+        assert_eq(
+          field.at(i / 2, i % 2).value,
+          value.map(v => v.to_uint64().to_double()),
+        )
+      }
+    }
+  }
+  let missing = open_archive(
+    encode_png(grid, product, scales, [None, None, None, None]),
+  ).decode(0)
+  assert_eq(missing.at(1, 1).value, None)
+}
+
+///|
 test "bilinear missing policy and raster orientation" {
   let (grid, product) = writer_specs()
   let archive = open_archive(

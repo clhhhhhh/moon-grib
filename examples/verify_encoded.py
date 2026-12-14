@@ -14,7 +14,7 @@ def main():
     encoded = subprocess.check_output(["node", str(ENCODER)])
     start = 0
     results = []
-    for template in (0, 4, 200):
+    for template in (0, 4, 200, 41):
         length = int.from_bytes(encoded[start + 8:start + 16], "big")
         message = encoded[start:start + length]
         assert message.startswith(b"GRIB") and message.endswith(b"7777")

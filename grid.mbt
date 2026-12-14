@@ -58,21 +58,38 @@ fn parse_grid(bytes : Bytes, span : Span) -> Grid raise GribError {
   }
   let i_sign = if (scan & 128) != 0 { -1.0 } else { 1.0 }
   let j_sign = if (scan & 64) != 0 { 1.0 } else { -1.0 }
+  let column_major = (scan & 32) != 0
+  let alternating = (scan & 16) != 0
+  let endpoint_row = if column_major && alternating && nx % 2 == 0 {
+    0
+  } else {
+    ny - 1
+  }
+  let endpoint_column = if !column_major && alternating && ny % 2 == 0 {
+    0
+  } else {
+    nx - 1
+  }
+  let resolution = byte_at(bytes, at + 54)
   let first_latitude = signed_magnitude(bytes, at + 46, 4).to_double() * unit
   let first_longitude = signed_magnitude(bytes, at + 50, 4).to_double() * unit
+  let last_latitude = signed_magnitude(bytes, at + 55, 4).to_double() * unit
+  let last_longitude = signed_magnitude(bytes, at + 59, 4).to_double() * unit
   let latitude_step = if template == 0 {
-    increment(bytes, at + 67, ny, unit) * j_sign
+    let span = if (resolution & 16) == 0 &&
+      endpoint_row > 0 &&
+      last_latitude.abs() <= 90.000001 &&
+      unsigned(bytes, at + 55, 4) != 4294967295UL {
+      Some((last_latitude - first_latitude) * j_sign)
+    } else {
+      None
+    }
+    increment(bytes, at + 67, ny, unit, inferred_span=span) * j_sign
   } else {
     0.0
   }
   let latitudes = if template == 40 {
     let parallels = bounded_int(unsigned(bytes, at + 67, 4), at + 67)
-    let last_latitude = signed_magnitude(bytes, at + 55, 4).to_double() * unit
-    let endpoint_row = if (scan & 32) != 0 && (scan & 16) != 0 && nx % 2 == 0 {
-      0
-    } else {
-      ny - 1
-    }
     Some(
       select_gaussian_rows(
         parallels,
@@ -88,19 +105,25 @@ fn parse_grid(bytes : Bytes, span : Span) -> Grid raise GribError {
   } else {
     None
   }
-  let declared_increment = increment(bytes, at + 63, nx, unit)
-  let last_column_is_first = (scan & 32) == 0 && (scan & 16) != 0 && ny % 2 == 0
-  let longitude_step = if template == 40 && nx > 1 && !last_column_is_first {
-    let last = signed_magnitude(bytes, at + 59, 4).to_double() * unit
-    let extent = (last - first_longitude) * i_sign
-    let span = if extent < 0.0 { extent + 360.0 } else { extent }
-    if span > 0.0 {
-      span / (nx - 1).to_double() * i_sign
-    } else {
-      declared_increment * i_sign
-    }
+  let extent = (last_longitude - first_longitude) * i_sign
+  let wrapped = if extent < 0.0 { extent + 360.0 } else { extent }
+  let longitude_span = if endpoint_column > 0 &&
+    wrapped > 0.0 &&
+    last_longitude.abs() <= 360.000001 &&
+    unsigned(bytes, at + 59, 4) != 4294967295UL {
+    Some(wrapped)
   } else {
-    declared_increment * i_sign
+    None
+  }
+  let longitude_step = if template == 40 && longitude_span is Some(span) {
+    span / (nx - 1).to_double() * i_sign
+  } else {
+    let inferred_span = if (resolution & 32) == 0 {
+      longitude_span
+    } else {
+      None
+    }
+    increment(bytes, at + 63, nx, unit, inferred_span~) * i_sign
   }
   let final_latitude = first_latitude + (ny - 1).to_double() * latitude_step
   if first_latitude.abs() > 90.000001 ||
@@ -118,8 +141,8 @@ fn parse_grid(bytes : Bytes, span : Span) -> Grid raise GribError {
     latitude_step,
     latitudes,
     longitude_step,
-    column_major: (scan & 32) != 0,
-    alternating: (scan & 16) != 0,
+    column_major,
+    alternating,
   }
 }
 
@@ -129,13 +152,20 @@ fn increment(
   at : Int32,
   dimension : Int32,
   unit : Double,
+  inferred_span~ : Double?,
 ) -> Double raise GribError {
   if dimension == 1 {
     return 0.0
   }
   let raw = unsigned(bytes, at, 4)
-  if raw == 0UL || raw == 4294967295UL {
-    raise Unsupported(at, "grid requires explicit positive increments")
+  if raw == 4294967295UL {
+    if inferred_span is Some(span) && span > 0.0 {
+      return span / (dimension - 1).to_double()
+    }
+    raise Unsupported(at, "grid increment is missing and cannot be derived")
+  }
+  if raw == 0UL {
+    raise Invalid(at, "grid increment must be positive")
   }
   raw.to_double() * unit
 }

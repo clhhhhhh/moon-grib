@@ -15,7 +15,7 @@ import numpy as np
 CLI = Path("_build/js/debug/build/cmd/main/main.js").resolve()
 PACKING_TEMPLATES = {
     "grid_simple": 0, "grid_complex": 2,
-    "grid_complex_spatial_differencing": 3, "grid_ieee": 4,
+    "grid_complex_spatial_differencing": 3, "grid_ieee": 4, "grid_png": 41,
 }
 
 
@@ -24,7 +24,7 @@ def invoke(*args):
                           text=True, check=True).stdout
 
 
-def source(path, size, bitmap, packing):
+def source(path, size, bitmap, packing, inferred_steps=False):
     gid = eccodes.codes_grib_new_from_samples("regular_ll_sfc_grib2")
     try:
         increment = 0.1
@@ -44,6 +44,10 @@ def source(path, size, bitmap, packing):
         }
         for key, value in inputs.items():
             eccodes.codes_set(gid, key, value)
+        if inferred_steps:
+            for axis in ("i", "j"):
+                eccodes.codes_set_missing(gid, f"{axis}DirectionIncrement")
+                eccodes.codes_set(gid, f"{axis}DirectionIncrementGiven", 0)
         values = (np.arange(size * size, dtype=float) % 1024) / 16
         if bitmap:
             values[::7] = 9999.0
@@ -54,7 +58,7 @@ def source(path, size, bitmap, packing):
         eccodes.codes_release(gid)
 
 
-def check_case(path, size, bitmap, packing, gaussian=False, bounds=None):
+def check_case(path, size, bitmap, packing, gaussian=False, bounds=None, inferred_steps=False):
     if gaussian:
         sample = eccodes.codes_grib_new_from_samples("regular_gg_sfc_grib2")
         try:
@@ -67,7 +71,7 @@ def check_case(path, size, bitmap, packing, gaussian=False, bounds=None):
             eccodes.codes_release(sample)
     else:
         rows = columns = size
-        source(path, size, bitmap, packing)
+        source(path, size, bitmap, packing, inferred_steps=inferred_steps)
     with path.open("rb") as stream:
         gid = eccodes.codes_grib_new_from_file(stream)
     try:
@@ -130,13 +134,41 @@ def check_same_field(directory):
     return results
 
 
+def check_statistical_products(path):
+    for template in (8, 11, 12):
+        gid = eccodes.codes_grib_new_from_samples("regular_ll_sfc_grib2")
+        try:
+            keys = {"productDefinitionTemplateNumber": template, "dataDate": 20240228,
+                    "dataTime": 2300, "stepType": "accum", "startStep": 2, "endStep": 6}
+            for key, value in keys.items():
+                eccodes.codes_set(gid, key, value)
+            with path.open("wb") as stream:
+                eccodes.codes_write(gid, stream)
+            actual = json.loads(invoke("interval", path, 0))
+            get = lambda key: eccodes.codes_get(gid, key)
+            date = str(get("validityDate"))
+            hour, minute = divmod(get("validityTime"), 100)
+            assert actual["end"] == f"{date[:4]}-{date[4:6]}-{date[6:]}T{hour:02}:{minute:02}:00Z"
+            assert actual["start"] == "2024-02-29T01:00:00Z"
+            assert actual["missing_inputs"] == get("numberOfMissingInStatisticalProcess")
+            assert len(actual["ranges"]) == get("numberOfTimeRange")
+            entry = actual["ranges"][0]
+            assert entry["process"] == get("typeOfStatisticalProcessing")
+            assert entry["range_unit"] == get("indicatorOfUnitForTimeRange")
+            assert entry["range_length"] == get("lengthOfTimeRange")
+        finally:
+            eccodes.codes_release(gid)
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "sample.grib2"
         if sys.argv[1:] == ["--same-field"]:
             print(json.dumps(check_same_field(path.parent), indent=2))
         elif not sys.argv[1:]:
+            check_statistical_products(path)
             cases = [check_case(path, 24, False, "grid_simple"),
+                          check_case(path, 24, False, "grid_simple", inferred_steps=True),
                           check_case(path, 200, True, "grid_simple"),
                           check_case(path, 200, False, "grid_complex"),
                           check_case(path, 200, False, "grid_complex_spatial_differencing"),
