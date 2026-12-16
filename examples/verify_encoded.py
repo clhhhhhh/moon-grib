@@ -1,10 +1,14 @@
 """Check MoonGRIB-generated messages with the independent ecCodes decoder."""
 
+import json
 import subprocess
+import tempfile
 from pathlib import Path
 
 import eccodes
 import numpy as np
+
+from verify_eccodes import CLI
 
 
 ENCODER = Path("_build/js/debug/build/examples/encode/encode.js")
@@ -51,6 +55,15 @@ def main():
                 actual = eccodes.codes_get(gid, key)
                 assert actual == value, (key, actual, value)
             values = eccodes.codes_get_values(gid)
+            if template == 4:
+                # Keep every section length valid. Only a full decode will
+                # notice that the last IEEE64 sample is not finite.
+                with tempfile.TemporaryDirectory() as directory:
+                    path = Path(directory) / "nonfinite.grib2"
+                    path.write_bytes(message[:-12] + bytes.fromhex("7ff0000000000000") + message[-4:])
+                    result = subprocess.run(["node", str(CLI), "verify", str(path)], capture_output=True)
+                    assert result.returncode == 2
+                    assert "nonfinite IEEE" in json.loads(result.stdout)["reason"]
             if template == 200:
                 mask = values != eccodes.codes_get(gid, "missingValue")
                 expected_values = [20, 30, 30, 30, 20]

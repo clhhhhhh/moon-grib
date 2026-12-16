@@ -154,7 +154,7 @@ fn main {
         )
       }
       ["verify", path] =>
-        for diagnostic in load(path).validate() {
+        for diagnostic in load(path).validate(decode_values=true) {
           println(diagnostic.json().stringify())
           if !(diagnostic.result is @grib.Ready) {
             report_error("field verification failed")

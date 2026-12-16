@@ -283,7 +283,15 @@ fn parse_png(
     columns.to_int64() * rows.to_int64() != packing.count.to_int64() {
     raise Invalid(start, "PNG dimensions disagree with packed value count")
   }
-  let (depth, color) = png_layout(packing.width, start)
+  // ecCodes rounds the PNG pixel to whole octets while retaining the
+  // significant bit count in Section 5. Also accept native sub-byte PNG.
+  let storage = if packing.width <= 4 &&
+    byte_at(bytes, start + 24) == packing.width {
+    packing.width
+  } else {
+    (packing.width + 7) / 8 * 8
+  }
+  let (depth, color) = png_layout(storage, start)
   let interlace = byte_at(bytes, start + 28)
   if byte_at(bytes, start + 24) != depth ||
     byte_at(bytes, start + 25) != color ||
@@ -292,7 +300,7 @@ fn parse_png(
     interlace > 1 {
     raise Invalid(start, "PNG layout disagrees with GRIB packing")
   }
-  let passes = png_passes(columns, rows, packing.width, interlace)
+  let passes = png_passes(columns, rows, storage, interlace)
   let mut size = 0
   for pass in passes {
     size += pass.rows * (pass.row_bytes + 1)
@@ -303,10 +311,17 @@ fn parse_png(
     inflate_png(compressed, size, start),
     passes,
     columns,
-    packing.width,
+    storage,
     output,
     start,
   )
+  if storage > packing.width {
+    for value in output {
+      if value >> packing.width != 0U {
+        raise Invalid(start, "PNG sample exceeds declared precision")
+      }
+    }
+  }
   Some(output)
 }
 
@@ -377,22 +392,14 @@ pub fn encode_png(
   validate_product(product)
   validate_integer_scales(scales)
   let bitmap = build_presence(values)
-  let width = match largest_packed_width(values) {
-    0 => 0
-    1 => 1
-    2 => 2
-    3 | 4 => 4
-    bits if bits <= 8 => 8
-    bits if bits <= 16 => 16
-    bits if bits <= 24 => 24
-    _ => 32
-  }
+  let width = largest_packed_width(values)
+  let storage = (width + 7) / 8 * 8
   let image = if width == 0 {
     b""
   } else if bitmap.present == bitmap.points {
-    png_image(grid.columns, grid.rows, width, values)
+    png_image(grid.columns, grid.rows, storage, values)
   } else {
-    png_image(bitmap.present, 1, width, values)
+    png_image(bitmap.present, 1, storage, values)
   }
   let data_length = 5 + image.length()
   let writer = message_writer(grid, product, bitmap, 21, data_length)

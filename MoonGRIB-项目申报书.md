@@ -5,8 +5,8 @@
 - 项目名称：MoonGRIB，基于 MoonBit 的 GRIB2 格点数据读取与窗口查询库
 - 参赛者：clhhhhhh
 - GitHub 仓库：[clhhhhhh/moon-grib](https://github.com/clhhhhhh/moon-grib)
-- Mooncakes 包：[clhhhhhh/moon-grib@0.1.5](https://mooncakes.io/docs/clhhhhhh/moon-grib)
-- 项目方向：气象与地理数据处理，以 MoonBit 独立实现，参考 WMO GRIB2 标准
+- Mooncakes 包：[clhhhhhh/moon-grib@0.1.6](https://mooncakes.io/docs/clhhhhhh/moon-grib)
+- 项目方向：气象与地理数据处理，核心由 MoonBit 实现，JPEG 2000 码流使用外部编解码器，参考 WMO GRIB2 标准
 
 ## 项目简介
 
@@ -17,7 +17,7 @@
 - 按变量、层次和参考时间筛选字段，支持规则经纬网格、规则高斯网格和缺测位图。
 - 在内存中解码简单打包、复杂打包、空间差分、IEEE 浮点、JPEG 2000、PNG、无符号 CCSDS 和代表值游程打包。简单打包与 IEEE 打包还支持定位读取所需字节。
 - 通过扫描顺序和打包偏移合并读取区间，支持跨日期变更线的窗口。为整字节对齐的常见行优先布局提供连续行段读取。
-- 提供点位插值、区域统计、时间序列与重采样，支持 CSV 和栅格导出，以及规则经纬网格的简单打包、IEEE64、JPEG 2000、PNG、无符号 CCSDS 和 8 位代表值游程编码。常见统计产品可查询 4.8–4.12 的统计区间。
+- 提供点位插值、区域统计、时间序列与重采样，支持 CSV 和栅格导出，以及规则经纬网格的简单打包、复杂分组、空间差分、IEEE64、JPEG 2000、PNG、无符号 CCSDS 和 8 位代表值游程编码。常见统计产品可查询 4.8–4.12 的统计区间。
 
 ## 最终目标与验收
 

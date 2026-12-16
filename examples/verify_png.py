@@ -9,7 +9,11 @@ import subprocess
 import tempfile
 import zlib
 
+import eccodes
+import numpy as np
+
 from verify_eccodes import CLI, invoke, source
+from verify_encoded import ENCODER
 from verify_level_runs import section
 
 
@@ -101,6 +105,38 @@ def replace_packing(base, width, image, reference=0):
     return base[:8] + struct.pack(">Q", 20 + len(content)) + content + b"7777"
 
 
+def check_precision(path):
+    # ecCodes uses byte-aligned pixel storage, even for one-bit fields.
+    for bits in range(1, 32):
+        source(path, SIDE, True, "grid_png", depth=bits)
+        with path.open("rb") as handle:
+            gid = eccodes.codes_grib_new_from_file(handle)
+        try:
+            assert eccodes.codes_get(gid, "bitsPerValue") == bits
+            expected = eccodes.codes_get_values(gid)
+            valid = eccodes.codes_get_array(gid, "bitmap") != 0
+            rows = list(csv.DictReader(io.StringIO(invoke("window", path, 0, 100, 37.7, 102.3, 40))))
+            np.testing.assert_array_equal([r["value"] != "" for r in rows], valid)
+            np.testing.assert_array_equal([float(r["value"]) for r in rows if r["value"]], expected[valid])
+        finally:
+            eccodes.codes_release(gid)
+    stream = subprocess.check_output(["node", str(ENCODER), "--png-widths"])
+    for bits in range(1, 33):
+        length = int.from_bytes(stream[8:16], "big")
+        gid = eccodes.codes_new_from_message(stream[:length])
+        stream = stream[length:]
+        try:
+            high = 1 << (bits - 1)
+            assert eccodes.codes_get(gid, "bitsPerValue") == bits
+            np.testing.assert_array_equal(eccodes.codes_get_array(gid, "bitmap"), [1, 0, 1, 1, 1, 1])
+            values = eccodes.codes_get_values(gid)
+            np.testing.assert_array_equal(values[[0, 2, 3, 4, 5]], [0, 1, high, high-1, high | 1])
+        finally:
+            eccodes.codes_release(gid)
+    assert not stream
+    print("GRIB2 5.41: ecCodes inputs 1-31 bits and MoonGRIB outputs 1-32 bits")
+
+
 def main():
     widths = (1, 2, 4, 8, 16, 24, 32)
     malformed = {"dimensions": "dimensions", "short": "length",
@@ -108,8 +144,12 @@ def main():
                  "ordering": "nonconsecutive", "crc": "CRC", "trailing": "end chunk"}
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "png.grib2"
+        check_precision(path)
         source(path, SIDE, False, "grid_simple")
         base = path.read_bytes()
+        path.write_bytes(replace_packing(base, 7, png([128] * SIDE**2, 8, 0)))
+        result = subprocess.run(["node", str(CLI), "verify", str(path)], capture_output=True)
+        assert result.returncode == 2 and "precision" in json.loads(result.stdout)["reason"]
         for width in widths:
             values = [(i * 0x01234567) & ((1 << width) - 1) for i in range(SIDE * SIDE)]
             for interlace in (0, 1):

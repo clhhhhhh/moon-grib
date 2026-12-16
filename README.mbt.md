@@ -47,15 +47,19 @@ moon run cmd/main --target js -- raster sample.grib2 0 119.5 29.7 120.6 30.7 asc
 
 ## 验证与性能
 
-Python 对照脚本使用 ECMWF ecCodes 和 NumPy。
+运行 `verify FILE` 会解码每个字段的全部数值，逐字段输出 JSON 诊断。结构正确但数值无法读取的字段也会使命令以状态码 2 结束。库调用方用 `archive.validate(decode_values=true)` 做同样的检查。
+
+对照实验需要 Python 3.11+ 和带 OpenJPEG 的 Pillow。
 
 ```sh
+python -m pip install eccodes==2.50.1 numpy "Pillow>=11.3"
 moon build --target js
 python examples/verify_eccodes.py
 python examples/verify_eccodes.py --same-field
 python examples/verify_png.py
 python examples/verify_ccsds.py
 python examples/verify_spectral.py
+python examples/verify_bifourier_jpeg.py
 python examples/verify_encoded.py
 python examples/verify_level_runs.py
 python -B examples/benchmark_window.py

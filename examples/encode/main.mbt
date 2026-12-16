@@ -46,6 +46,27 @@ fn main raise {
     )
     return
   }
+  if @env.args()[2:] is ["--png-widths"] {
+    for width in 1..<33 {
+      let high = 1U << (width - 1)
+      write_stdout(
+        @grib.encode_png(
+          grid,
+          product,
+          { binary_scale: 0, decimal_scale: 0, },
+          [
+            Some(0U),
+            None,
+            Some(1U),
+            Some(high),
+            Some(high - 1U),
+            Some(high | 1U),
+          ],
+        ),
+      )
+    }
+    return
+  }
   if @env.args()[2:] is ["--jpeg"] {
     write_stdout(
       @grib.encode_jpeg2000(

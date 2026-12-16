@@ -32,7 +32,7 @@
 | 5.3 空间差分 | 内存 | 一阶和二阶，缺测用位图 | ecCodes 同字段输入，反向分别验证两种阶数 |
 | 5.4 IEEE | 内存与范围，32 或 64 位 | 规则经纬网，64 位 | ecCodes 双向，含缺测位图 |
 | 5.40 JPEG 2000 | 外部码流后端，单分量无符号 1–16 位 | 无损 16 位，支持位图 | ecCodes 读取与写入对照，5 类损坏输入 |
-| 5.41 PNG | 内存，最多 1000 万个打包值 | 规则经纬网 | ecCodes 双向验证 16 位样本，独立样本覆盖其余位宽、交错和异常输入 |
+| 5.41 PNG | 内存，最多 1000 万个打包值 | 规则经纬网 | ecCodes → MoonGRIB 逐点核对 1–31 位，MoonGRIB → ecCodes 核对 1–32 位。另有 32 位独立读取样本 |
 | 5.42 CCSDS | 内存，规则网格无符号样本，最多 1000 万个打包值 | 规则经纬网，无符号定长或 Rice 子块 | ecCodes 双向，含位图。另核对四种块模式和三个异常输入 |
 | 5.50 简单打包谱系数 | 3.50 中的表示类型 1、模式 1，保留原始系数顺序 | 三角截断 | ecCodes → MoonGRIB 逐项核对 4160 个系数。MoonGRIB → ecCodes 逐项核对 6 个系数 |
 | 5.51 复杂打包球谐谱系数 | 3.50 三角截断，IEEE32 或 IEEE64 子集 | 三角截断，IEEE32 子集，支持拉普拉斯缩放 | ecCodes 输入 3 × 4160 个系数，反向验证 12 个系数，拒绝 4 类异常输入 |
@@ -67,6 +67,8 @@ python -B examples/verify_encoded.py
 七种输入各检查 576 个格点，其中 83 个缺测。脚本核对实际打包模板、逐点对照 ecCodes 的坐标与数值、检查缺测位置，并要求七份 MoonGRIB 窗口 CSV 逐字节相同。5.0 和 5.4 另要求范围读取与内存读取一致。另用 ecCodes 对照 4.8–4.12 的统计描述及跨日时刻。这些测试已纳入 GitHub Actions。
 
 CCSDS 解码覆盖定长、Rice、第二扩展及零块模式。标准参数和打包格式参见 [GRIB2 5.42](https://www.nco.ncep.noaa.gov/pmb/docs/grib2/grib2_doc/grib2_temp5-42.shtml) 和 [CCSDS 121.0-B-3](https://ccsds.org/wp-content/uploads/gravity_forms/5-448e85c647331d9cbaf66c096458bdd5/2025/01/121x0b3.pdf?gv-iframe=true)。
+
+5.41 的有效位数与 PNG 像素存储宽度分别处理。例如，ecCodes 写出的 12 位码字存储在 16 位灰度像素中。读入时检查超出有效位数的高位，写出时按整字节选择像素布局。每种外部输入对照 576 个格点及缺测位置。
 
 PNG 独立样本覆盖 1、2、4、8、16、24、32 位、普通扫描和 Adam7、常数场、五种行滤波，以及错误尺寸、CRC、解压长度等八种无效输入。编码反向检查由 ecCodes 完成。参见 [WMO 模板 7.41](https://www.nco.ncep.noaa.gov/pmb/docs/grib2/grib2_doc/grib2_temp7-41.shtml) 和 [PNG 标准](https://www.w3.org/TR/png-3/)。
 
