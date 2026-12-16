@@ -367,37 +367,7 @@ pub fn encode_spectral_complex(
       }
     }
   }
-  // Zero is included in the packed zonal imaginary components, so the
-  // minimum is non-positive. Round the IEEE32 reference towards -infinity.
-  let mut reference = Float::from_double(minimum)
-  if reference.to_double() > minimum {
-    reference = Float::reinterpret_from_uint(
-      reference.reinterpret_as_uint() + 1U,
-    )
-  }
-  if reference.is_inf() {
-    raise Invalid(0, "spectral reference exceeds IEEE32")
-  }
-  let range = maximum - reference.to_double()
-  if range.is_inf() {
-    raise Invalid(0, "spectral range exceeds Double")
-  }
-  let limit = ((1UL << width) - 1UL).to_double()
-  let mut exponent = 0
-  let mut step = 1.0
-  if range > 0.0 {
-    while range / step > limit {
-      exponent += 1
-      step *= 2.0
-      if step.is_inf() {
-        raise Invalid(0, "spectral binary scale overflow")
-      }
-    }
-    while exponent > -1074 && range / (step * 0.5) <= limit {
-      exponent -= 1
-      step *= 0.5
-    }
-  }
+  let (reference, exponent, step) = spectral_scale(minimum, maximum, width)
   let length = 5 + prefix.bytes.length() + (packed_count * width + 7) / 8
   let writer : BinaryWriter = { bytes: [], }
   writer.start_message(product, 16 + 21 + 28 + 34 + 35 + 6 + length + 4)
@@ -428,4 +398,44 @@ pub fn encode_spectral_complex(
   bits.finish()
   writer.literal(b"7777")
   Bytes::from_array(writer.bytes[:])
+}
+
+///|
+/// Both spectral encoders include zero in their range. Round the nonpositive
+/// reference down to the nearest IEEE32 value so every residual is unsigned.
+fn spectral_scale(
+  minimum : Double,
+  maximum : Double,
+  width : Int32,
+) -> (Float, Int32, Double) raise GribError {
+  let mut reference = Float::from_double(minimum)
+  if reference.to_double() > minimum {
+    reference = Float::reinterpret_from_uint(
+      reference.reinterpret_as_uint() + 1U,
+    )
+  }
+  if reference.is_inf() {
+    raise Invalid(0, "spectral reference exceeds IEEE32")
+  }
+  let range = maximum - reference.to_double()
+  if range.is_inf() {
+    raise Invalid(0, "spectral range exceeds Double")
+  }
+  let limit = ((1UL << width) - 1UL).to_double()
+  let mut exponent = 0
+  let mut step = 1.0
+  if range > 0.0 {
+    while range / step > limit {
+      exponent += 1
+      step *= 2.0
+      if step.is_inf() {
+        raise Invalid(0, "spectral binary scale overflow")
+      }
+    }
+    while exponent > -1074 && range / (step * 0.5) <= limit {
+      exponent -= 1
+      step *= 0.5
+    }
+  }
+  (reference, exponent, step)
 }

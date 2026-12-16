@@ -56,6 +56,7 @@ fn parse_packing_definition(
   if template != 0 &&
     template != 2 &&
     template != 3 &&
+    template != 40 &&
     template != 41 &&
     template != 42 {
     raise Unsupported(

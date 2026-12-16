@@ -93,6 +93,7 @@ pub fn Archive::decode(
       None
     },
     compressed_values: match template {
+      40 => parse_jpeg(self.bytes, field, packing, self.jpeg_decoder)
       41 => parse_png(self.bytes, field.data, packing)
       42 => parse_ccsds(self.bytes, field, packing)
       _ => None

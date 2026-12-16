@@ -3,6 +3,10 @@ extern "js" fn write_stdout(bytes : Bytes) -> Unit =
   #| bytes => process.stdout.write(bytes)
 
 ///|
+extern "js" fn read_grid() -> Bytes =
+  #| () => require('node:fs').readFileSync(0)
+
+///|
 fn main raise {
   let grid : @grib.RegularGridSpec = {
     rows: 2,
@@ -28,6 +32,31 @@ fn main raise {
     forecast_offset: 2,
     level_kind: 103,
     level_value: Some(2),
+  }
+  if @env.args()[2:] is ["--bifourier"] {
+    let section = read_grid()
+    let values = Array::makei(48, i => (i - 24).to_double() / 4.0)
+    write_stdout(
+      @grib.encode_bifourier(
+        section,
+        product,
+        { n: 1, m: 1, shape: 77, unpack_axes: true, laplacian_micro: 1000000, },
+        values,
+      ),
+    )
+    return
+  }
+  if @env.args()[2:] is ["--jpeg"] {
+    write_stdout(
+      @grib.encode_jpeg2000(
+        grid,
+        product,
+        { binary_scale: -1, decimal_scale: 0, },
+        [Some(550U), None, Some(552U), Some(554U), Some(556U), Some(558U)],
+        @grib.openjpeg_encode,
+      ),
+    )
+    return
   }
   if @env.args()[2:] is ["--grouped"] {
     let wide = { ..grid, columns: 73, }

@@ -16,7 +16,7 @@ extern "js" fn report_error(message : String) -> Unit =
 ///|
 fn load(path : String) -> @grib.Archive raise @grib.GribError {
   match read_bytes(path) {
-    Some(bytes) => @grib.open_archive(bytes)
+    Some(bytes) => @grib.open_archive(bytes, jpeg_decoder=@grib.openjpeg_decode)
     None =>
       raise @grib.Invalid(0, "could not read a regular file up to 512 MiB")
   }
@@ -52,7 +52,17 @@ fn main {
         }
       }
       ["spectral", path, index] => {
-        let field = load(path).decode_spectral(parse_index(index))
+        let archive = load(path)
+        let id = parse_index(index)
+        if archive.metadata(id).packing_template == 53 {
+          let values = archive.decode_bifourier(id)
+          println("index,coefficient")
+          for i, v in values {
+            println(i.to_string() + "," + v.to_string())
+          }
+          return
+        }
+        let field = archive.decode_spectral(id)
         println("index,coefficient")
         for i in 0..<field.coefficient_count() {
           println(i.to_string() + "," + field.coefficient(i).to_string())

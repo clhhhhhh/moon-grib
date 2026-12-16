@@ -16,7 +16,7 @@ CLI = Path("_build/js/debug/build/cmd/main/main.js").resolve()
 PACKING_TEMPLATES = {
     "grid_simple": 0, "grid_complex": 2,
     "grid_complex_spatial_differencing": 3, "grid_ieee": 4, "grid_png": 41,
-    "grid_ccsds": 42,
+    "grid_ccsds": 42, "grid_jpeg": 40,
 }
 
 
@@ -25,7 +25,7 @@ def invoke(*args):
                           text=True, check=True).stdout
 
 
-def source(path, size, bitmap, packing, inferred_steps=False):
+def source(path, size, bitmap, packing, inferred_steps=False, depth=16):
     gid = eccodes.codes_grib_new_from_samples("regular_ll_sfc_grib2")
     try:
         increment = 0.1
@@ -39,7 +39,7 @@ def source(path, size, bitmap, packing, inferred_steps=False):
             "jDirectionIncrementInDegrees": increment,
             "packingType": packing,
             "paramId": 167,
-            "bitsPerValue": 16,
+            "bitsPerValue": depth,
             "bitmapPresent": int(bitmap),
             "missingValue": 9999.0,
         }
@@ -59,7 +59,7 @@ def source(path, size, bitmap, packing, inferred_steps=False):
         eccodes.codes_release(gid)
 
 
-def check_case(path, size, bitmap, packing, gaussian=False, bounds=None, inferred_steps=False):
+def check_case(path, size, bitmap, packing, gaussian=False, bounds=None, inferred_steps=False, depth=16):
     if gaussian:
         sample = eccodes.codes_grib_new_from_samples("regular_gg_sfc_grib2")
         try:
@@ -72,7 +72,7 @@ def check_case(path, size, bitmap, packing, gaussian=False, bounds=None, inferre
             eccodes.codes_release(sample)
     else:
         rows = columns = size
-        source(path, size, bitmap, packing, inferred_steps=inferred_steps)
+        source(path, size, bitmap, packing, inferred_steps=inferred_steps, depth=depth)
     with path.open("rb") as stream:
         gid = eccodes.codes_grib_new_from_file(stream)
     try:
@@ -174,6 +174,8 @@ if __name__ == "__main__":
                           check_case(path, 200, False, "grid_complex"),
                           check_case(path, 200, False, "grid_complex_spatial_differencing"),
                           check_case(path, 24, True, "grid_ieee"),
+                          check_case(path, 24, False, "grid_jpeg", depth=8),
+                          check_case(path, 24, False, "grid_jpeg", depth=12),
                           check_case(path, None, False, "grid_simple", gaussian=True)]
             print(json.dumps([report for report, _ in cases], indent=2))
         else:

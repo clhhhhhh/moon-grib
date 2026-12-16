@@ -6,11 +6,15 @@ import {
 }
 
 // Values
+pub fn encode_bifourier(Bytes, ProductSpec, FourierSubset, Array[Double], width? : Int32) -> Bytes raise GribError
+
 pub fn encode_ccsds(RegularGridSpec, ProductSpec, IntegerPackingSpec, Array[UInt32?]) -> Bytes raise GribError
 
 pub fn encode_grouped(RegularGridSpec, ProductSpec, IntegerPackingSpec, Array[UInt32?], order? : Int32) -> Bytes raise GribError
 
 pub fn encode_ieee(RegularGridSpec, ProductSpec, Array[Double?]) -> Bytes raise GribError
+
+pub fn encode_jpeg2000(RegularGridSpec, ProductSpec, IntegerPackingSpec, Array[UInt32?], (Bytes, Int32, Int32) -> Bytes?) -> Bytes raise GribError
 
 pub fn encode_level_runs(RegularGridSpec, ProductSpec, Int32, Array[UInt32], Array[Int32?]) -> Bytes raise GribError
 
@@ -22,7 +26,7 @@ pub fn encode_spectral_complex(Int32, Int32, ProductSpec, Array[Double], width? 
 
 pub fn encode_spectral_simple(Int32, ProductSpec, IntegerPackingSpec, Float, Array[UInt32]) -> Bytes raise GribError
 
-pub fn open_archive(Bytes) -> Archive raise GribError
+pub fn open_archive(Bytes, jpeg_decoder? : (Bytes) -> Bytes?) -> Archive raise GribError
 
 pub fn open_indexed(ByteSource) -> IndexedArchive raise GribError
 
@@ -50,9 +54,11 @@ pub fn AggregationInterval::json(Self) -> @json.Json
 pub struct Archive {
   bytes : Bytes
   fields : Array[Field]
+  // private fields
 }
 pub fn Archive::aggregation_interval(Self, Int32) -> AggregationInterval? raise GribError
 pub fn Archive::decode(Self, Int32) -> DecodedField raise GribError
+pub fn Archive::decode_bifourier(Self, Int32) -> Array[Double] raise GribError
 pub fn Archive::decode_spectral(Self, Int32) -> SpectralField raise GribError
 pub fn Archive::field(Self, Int32) -> Field raise GribError
 pub fn Archive::field_count(Self) -> Int32
@@ -156,6 +162,14 @@ pub(all) struct ForecastTime {
   reference : ReferenceTime
   valid : ReferenceTime
   offset_seconds : Int64
+}
+
+pub(all) struct FourierSubset {
+  n : Int32
+  m : Int32
+  shape : Int32
+  unpack_axes : Bool
+  laplacian_micro : Int32
 }
 
 pub struct Grid {

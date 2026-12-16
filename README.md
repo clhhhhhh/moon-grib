@@ -19,6 +19,14 @@ moon run cmd/main --target js -- raster sample.grib2 0 119.5 29.7 120.6 30.7 asc
 
 窗口参数依次为西、南、东、北，包含端点。西界大于东界表示跨日期变更线。经度输出范围为 `[-180, 180)`。窗口输出 CSV，`range-window` 另在标准错误流输出读取次数、字节数和解码数。栅格可导出 ASCII Grid 或 PGM，ASCII Grid 需要等间距的方形单元。
 
+## JPEG 2000 与有限区域谱场
+
+5.40 的 Node.js 示例使用 Python 3.11+、NumPy 及带 OpenJPEG 的 Pillow。请确保 `python` 在 PATH 中，运行 `python -m pip install numpy "Pillow>=11.3"`。用 `window` 查询，不支持按字节范围解压。仅调用其他模板无需安装此后端。
+
+库调用方可传入 `open_archive(bytes, jpeg_decoder=openjpeg_decode)`，写入时将 `openjpeg_encode` 作为 `encode_jpeg2000` 的最后一个参数。两个内置适配器仅用于 Node.js CommonJS，每次调用一个 Python 子进程。其他目标可传入自己的编解码函数。解码函数接收裸 J2K，返回每个样本两字节的大端无符号整数。编码函数接收同样的样本、宽度和高度，返回无损 16 位裸 J2K。
+
+5.53 用 `spectral FILE FIELD` 或 `Archive::decode_bifourier` 读取。每个波数对返回四个分量，沿 N 方向优先排列。`encode_bifourier` 接收完整的第 3 节、产品定义、子集设置和系数，复用输入的投影及子区域参数。此入口不执行空间反变换。
+
 ## 功能和格式范围
 
 最终交付目标是完整符合 WMO-No. 306 FM 92 GRIB Edition 2。下表记录当前实现；模板覆盖、补齐顺序及验收证据见 [GRIB2 合规计划](GRIB2-CONFORMANCE.md)。
@@ -27,13 +35,13 @@ moon run cmd/main --target js -- raster sample.grib2 0 119.5 29.7 120.6 30.7 asc
 | --- | --- |
 | 文件和消息 | `open_archive` 从内存打开，`open_indexed` 按需读取。支持连续消息、消息内多字段、可选本地节和先前位图引用 |
 | 网格 | 规则经纬网格 3.0、规则高斯网格 3.40，支持正反方向、行列优先、交替扫描和缺测位图。规则经纬网可从无歧义的端点推算缺失步长。缩减网格和交错网格超出当前范围 |
-| 内存读取 | 简单打包 5.0、通用组拆分 5.2、一阶及二阶空间差分 5.3、单精度或双精度 IEEE 5.4、PNG 5.41、无符号 CCSDS 5.42，以及带代表值的游程打包 5.200 |
+| 内存读取 | 简单打包 5.0、通用组拆分 5.2、一阶及二阶空间差分 5.3、单精度或双精度 IEEE 5.4、JPEG 2000 5.40、PNG 5.41、无符号 CCSDS 5.42，以及带代表值的游程打包 5.200 |
 | 读取文件范围 | `range-window` 按需读取 5.0 和 5.4 的偏移区间，`range-inventory` 仅读取消息结构和元数据 |
 | 查询和比较 | `point`、`stats`、`estimate`、`profile`、`compare`。支持最近邻、双线性插值和缺测策略 |
 | 时间轴 | 支持瞬时产品的有效时刻、点位和区域时间序列，`interval` 展示模板 4.8–4.12 的区间与统计描述 |
 | 谱系数 | `spectral FILE FIELD` 读取 3.50 搭配 5.50 或三角截断 5.51 的球谐系数。用 `encode_spectral_simple` 和 `encode_spectral_complex` 写出三角截断谱场 |
 | 分组编码 | `encode_grouped` 用于规则经纬网格，`order=0` 写出 5.2，`order=1` 或 `order=2` 写出 5.3。缺测位置使用位图 |
-| 导出和编码 | 窗口 CSV、JSON Lines、ASCII Grid、PGM。MoonBit API 可编码规则经纬网格的简单整数打包、IEEE64、PNG、无符号 CCSDS 或 8 位代表值游程 |
+| 导出和编码 | 窗口 CSV、JSON Lines、ASCII Grid、PGM。MoonBit API 可编码规则经纬网格的简单整数打包、IEEE64、JPEG 2000、PNG、无符号 CCSDS 或 8 位代表值游程 |
 
 库入口 `open_indexed` 接受 `ByteSource` 回调，可以从本地文件或其他支持定位偏移的数据源读取。范围查询合并相邻字节段，位图存在时先构建缺测值索引。空间差分采用预处理与检查点恢复。PNG 在内存中解压整个数据段，最多接受 1000 万个已打包值。CLI 支持的具体命令可直接运行 `moon run cmd/main --target js` 查看。
 

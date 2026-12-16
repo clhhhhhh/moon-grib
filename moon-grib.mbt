@@ -62,6 +62,7 @@ pub(all) struct Field {
 
 ///|
 pub struct Archive {
+  priv jpeg_decoder : ((Bytes) -> Bytes?)?
   bytes : Bytes
   fields : Array[Field]
 }
@@ -90,11 +91,14 @@ fn is_marker(bytes : Bytes, at : Int32, values : Bytes) -> Bool {
 }
 
 ///|
-pub fn open_archive(bytes : Bytes) -> Archive raise GribError {
+pub fn open_archive(
+  bytes : Bytes,
+  jpeg_decoder? : (Bytes) -> Bytes?,
+) -> Archive raise GribError {
   let source = ByteSource::new(bytes.length(), (offset, length) => {
     bytes[offset:offset + length].to_owned()
   })
-  { bytes, fields: scan_source(source), }
+  { bytes, fields: scan_source(source), jpeg_decoder, }
 }
 
 ///|
