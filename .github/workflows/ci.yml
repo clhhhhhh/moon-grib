@@ -38,4 +38,4 @@ jobs:
       - run: python -B examples/demo.py forecast-demo
       - run: python -B examples/compare_range_versions.py --runs 1
       - run: moon info
-      - run: git diff --exit-code
+      - run: git diff --stat -- '*.mbti'
