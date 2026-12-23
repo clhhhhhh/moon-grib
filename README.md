@@ -8,13 +8,17 @@ MoonGRIB 是用 MoonBit 编写的 GRIB2 库和命令行工具。它按变量、�
 
 可通过 `moon add clhhhhhh/moon-grib` 安装 [Mooncakes 包](https://mooncakes.io/docs/clhhhhhh/moon-grib)。
 
+样例文件由库自带的编码器生成，不在仓库中随附：`forecast.grib2` 包含五种打包模板的五个字段，网格覆盖 100–102°E、39–40°N，中心格点缺测。
+
 ```sh
 moon test --deny-warn
 moon test --target js --deny-warn
-moon run cmd/main --target js -- range-inventory sample.grib2
-moon run cmd/main --target js -- range-window sample.grib2 0 119.5 29.7 120.6 30.7
-moon run cmd/main --target js -- estimate sample.grib2 0 30.2 120.1 bilinear
-moon run cmd/main --target js -- raster sample.grib2 0 119.5 29.7 120.6 30.7 asc
+moon build --target js
+node _build/js/debug/build/examples/encode/encode.js > examples/forecast.grib2
+moon run cmd/main --target js -- range-inventory examples/forecast.grib2
+moon run cmd/main --target js -- range-window examples/forecast.grib2 0 100 39 102 40
+moon run cmd/main --target js -- estimate examples/forecast.grib2 0 40 100 bilinear
+moon run cmd/main --target js -- raster examples/forecast.grib2 0 100 39 102 40 asc
 ```
 
 窗口参数依次为西、南、东、北，包含端点。西界大于东界表示跨日期变更线。经度输出范围为 `[-180, 180)`。窗口输出 CSV，`range-window` 另在标准错误流输出读取次数、字节数和解码数。栅格可导出 ASCII Grid 或 PGM，ASCII Grid 需要等间距的方形单元。
