@@ -1,7 +1,7 @@
 ///|
-pub struct IndexedArchive {
-  priv source : ByteSource
-  priv fields : Array[Field]
+struct IndexedArchive {
+  source : ByteSource
+  fields : Array[Field]
 }
 
 ///|

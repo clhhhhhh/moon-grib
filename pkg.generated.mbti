@@ -187,9 +187,7 @@ pub struct Grid {
 pub fn Grid::latitude(Self, Int32) -> Double
 pub fn Grid::longitude(Self, Int32) -> Double
 
-pub struct IndexedArchive {
-  // private fields
-}
+type IndexedArchive
 pub fn IndexedArchive::decode(Self, Int32) -> RangeField raise GribError
 pub fn IndexedArchive::field(Self, Int32) -> Field raise GribError
 pub fn IndexedArchive::field_count(Self) -> Int32
