@@ -49,6 +49,11 @@ pub fn Archive::aggregation_interval(
     10 => 35
     11 => 37
     12 => 36
+    42 => 36
+    43 => 39
+    46 => 47
+    47 => 50
+    61 => 44
     _ => return None
   }
   let descriptor_start = time_start + 12

@@ -135,11 +135,31 @@ fn metadata_from_headers(
     raise Invalid(product, "truncated product header")
   }
   let product_template = u16(product_bytes, product + 7)
-  let common = match product_template {
-    0 | 1 | 2 | 5 | 6 | 8 | 9 | 10 | 11 | 12 => true
-    _ => false
+  // Chemical and aerosol products insert descriptors before the forecast.
+  // PDT 4.44 also uses a shorter forecast field and is excluded here.
+  let (shift, minimum) = match product_template {
+    0 | 1 | 2 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 => (0, 34)
+    3 => (0, 68)
+    4 => (0, 64)
+    15 => (0, 37)
+    40 => (2, 36)
+    41 => (2, 39)
+    42 => (2, 60)
+    43 => (2, 63)
+    45 => (13, 50)
+    46 => (13, 71)
+    47 => (13, 74)
+    48 => (24, 58)
+    49 => (24, 61)
+    60 => (0, 44)
+    61 => (0, 68)
+    _ => (0, 0)
   }
-  if common && field.product_definition.length < 34 {
+  let common = minimum > 0
+  let base = product + shift
+  if common &&
+    field.product_definition.length <
+    minimum + 4 * u16(product_bytes, product + 5) {
     raise Invalid(product, "truncated product metadata")
   }
   {
@@ -155,24 +175,24 @@ fn metadata_from_headers(
     product_template,
     grid_template: u16(grid, grid_start + 12),
     packing_template: u16(representation, representation_start + 9),
-    forecast_unit: if common && byte_at(product_bytes, product + 17) != 255 {
-      Some(byte_at(product_bytes, product + 17))
+    forecast_unit: if common && byte_at(product_bytes, base + 17) != 255 {
+      Some(byte_at(product_bytes, base + 17))
     } else {
       None
     },
     forecast_offset: if common &&
-      unsigned(product_bytes, product + 18, 4) != 4294967295UL {
-      Some(signed_magnitude(product_bytes, product + 18, 4))
+      unsigned(product_bytes, base + 18, 4) != 4294967295UL {
+      Some(signed_magnitude(product_bytes, base + 18, 4))
     } else {
       None
     },
     first_surface: if common {
-      read_surface(product_bytes, product + 22)
+      read_surface(product_bytes, base + 22)
     } else {
       None
     },
     second_surface: if common {
-      read_surface(product_bytes, product + 28)
+      read_surface(product_bytes, base + 28)
     } else {
       None
     },
