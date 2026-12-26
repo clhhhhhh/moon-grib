@@ -54,7 +54,7 @@ pub fn DecodedField::area_statistics(
   let mut footprint = 0.0
   let mut covered = 0.0
   let mut mean = 0.0
-  let cursor = self.difference.map(_ => difference_cursor())
+  let cursor = self.values.difference.map(_ => difference_cursor())
   for row in rows.start..<rows.end {
     let weight = self.grid.row_area(row)
     for span in columns {

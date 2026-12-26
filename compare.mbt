@@ -131,7 +131,7 @@ pub fn DecodedField::compare_window(
       for column in interval.start..<interval.end {
         let lhs = self.at(row, column)
         let rhs = other.at(row, column)
-        moments.add(lhs.value, rhs.value, tolerance, self.payload)
+        moments.add(lhs.value, rhs.value, tolerance, self.values.payload)
       }
     }
   }

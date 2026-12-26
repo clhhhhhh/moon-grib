@@ -19,6 +19,15 @@ pub(all) struct Sample {
 pub struct DecodedField {
   bytes : Bytes
   grid : Grid
+  payload : Int32
+  values : ScanValues
+}
+
+///|
+/// Physical scan order, independent of the coordinate projection.
+pub struct ScanValues {
+  bytes : Bytes
+  points : Int32
   priv bitmap : Bitmap?
   priv packing : Packing
   priv grouped : GroupedPacking?
@@ -36,6 +45,23 @@ pub fn Archive::decode(
 ) -> DecodedField raise GribError {
   let field = self.field(index)
   let grid = parse_grid(self.bytes, field.grid_definition)
+  let values = self.decode_scan(index)
+  { bytes: self.bytes, grid, payload: values.payload, values, }
+}
+
+///|
+/// Decode gridded data in Section 7 order. No geographic coordinates are
+/// inferred. Spectral coefficients require their dedicated decoders.
+pub fn Archive::decode_scan(
+  self : Archive,
+  index : Int32,
+) -> ScanValues raise GribError {
+  let field = self.field(index)
+  let at = field.grid_definition.offset + 6
+  let points = bounded_int(unsigned(self.bytes, at, 4), at)
+  if points == 0 {
+    raise Invalid(at, "empty scan")
+  }
   let template = u16(self.bytes, field.representation.offset + 9)
   let (packing, ieee_width) = if template == 4 {
     let (width, count) = ieee_precision(
@@ -59,7 +85,7 @@ pub fn Archive::decode(
     (parse_packing(self.bytes, field), 0)
   }
   let payload = field.data.offset + 5
-  let bitmap = parse_bitmap(self.bytes, field, grid.points, packing.count)
+  let bitmap = parse_bitmap(self.bytes, field, points, packing.count)
   let (grouped, difference) = match template {
     2 => (Some(parse_groups(self.bytes, field, packing, 0)), None)
     3 => {
@@ -82,7 +108,7 @@ pub fn Archive::decode(
   }
   {
     bytes: self.bytes,
-    grid,
+    points,
     bitmap,
     packing,
     grouped,
@@ -118,7 +144,7 @@ pub fn DecodedField::at(
     row >= self.grid.rows ||
     column < 0 ||
     column >= self.grid.columns {
-    raise Invalid(self.payload, "grid index out of bounds")
+    raise Invalid(self.values.payload, "grid index out of bounds")
   }
   self.at_cursor(row, column, None)
 }
@@ -131,11 +157,42 @@ fn DecodedField::at_cursor(
   cursor : DifferenceCursor?,
 ) -> Sample raise GribError {
   let scan = self.grid.scan_index(row, column)
+  {
+    row,
+    column,
+    latitude: self.grid.latitude(row),
+    longitude: self.grid.longitude(column),
+    value: self.values.read_value(scan, cursor),
+  }
+}
+
+///|
+pub fn ScanValues::length(self : ScanValues) -> Int32 {
+  self.points
+}
+
+///|
+pub fn ScanValues::at(
+  self : ScanValues,
+  scan : Int32,
+) -> Double? raise GribError {
+  if scan < 0 || scan >= self.points {
+    raise Invalid(self.payload, "scan index out of bounds")
+  }
+  self.read_value(scan, None)
+}
+
+///|
+fn ScanValues::read_value(
+  self : ScanValues,
+  scan : Int32,
+  cursor : DifferenceCursor?,
+) -> Double? raise GribError {
   let ordinal = match self.bitmap {
     Some(bitmap) => bitmap.ordinal(self.bytes, scan)
     None => Some(scan)
   }
-  let value = match ordinal {
+  match ordinal {
     Some(index) if self.ieee_width > 0 =>
       Some(
         ieee_value(
@@ -176,13 +233,6 @@ fn DecodedField::at_cursor(
     }
     None => None
   }
-  {
-    row,
-    column,
-    latitude: self.grid.latitude(row),
-    longitude: self.grid.longitude(column),
-    value,
-  }
 }
 
 ///|
@@ -217,7 +267,7 @@ pub fn DecodedField::visit_window(
   max_points~ : Int32 = 1000000,
 ) -> Unit raise GribError {
   let (rows, columns) = window_ranges(self.grid, bounds, max_points)
-  let cursor = self.difference.map(_ => difference_cursor())
+  let cursor = self.values.difference.map(_ => difference_cursor())
   for row in rows.start..<rows.end {
     for interval in columns {
       for column in interval.start..<interval.end {

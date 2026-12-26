@@ -43,18 +43,14 @@ pub fn Archive::aggregation_interval(
 ) -> AggregationInterval? raise GribError {
   let field = self.field(index)
   let at = field.product_definition.offset
-  let time_start = match u16(self.bytes, at + 7) {
-    8 => 34
-    9 => 47
-    10 => 35
-    11 => 37
-    12 => 36
-    42 => 36
-    43 => 39
-    46 => 47
-    47 => 50
-    61 => 44
-    _ => return None
+  let template = u16(self.bytes, at + 7)
+  let (_, _, time_start) = product_offsets(
+    self.bytes,
+    at,
+    field.product_definition.length,
+  )
+  if time_start < 0 {
+    return None
   }
   let descriptor_start = time_start + 12
   if field.product_definition.length < descriptor_start {
@@ -64,9 +60,21 @@ pub fn Archive::aggregation_interval(
   let descriptor_count = at + time_start + 7
   let descriptors = byte_at(self.bytes, descriptor_count)
   let coordinates = u16(self.bytes, at + 5)
-  if descriptors == 0 ||
-    descriptor_start + descriptors * 12 + coordinates * 4 !=
-    field.product_definition.length {
+  let end_offset = descriptor_start + descriptors * 12 + coordinates * 4
+  // Cluster products may include a member list after the ranges.
+  let trailing = match template {
+    13 => byte_at(self.bytes, at + 57)
+    14 => byte_at(self.bytes, at + 53)
+    _ => 0
+  }
+  // Reference/verification periods have their own variable descriptors. Keep
+  // these tails opaque while bounding the primary interval independently.
+  let valid_length = match template {
+    105 | 106 | 107 | 112 | 122 | 123 | 134 | 135 | 147 | 149 | 151 =>
+      end_offset < field.product_definition.length
+    _ => end_offset + trailing == field.product_definition.length
+  }
+  if descriptors == 0 || !valid_length {
     raise Invalid(
       descriptor_count, "statistical descriptors or coordinate list disagree with section length",
     )

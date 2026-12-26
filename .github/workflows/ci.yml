@@ -29,6 +29,8 @@ jobs:
       - run: python -m pip install eccodes==2.50.1 "Pillow>=11.3"
       - run: python examples/verify_eccodes.py
       - run: python examples/verify_products.py
+      - run: python examples/verify_layouts.py
+      - run: python examples/verify_scan.py
       - run: python examples/verify_eccodes.py --same-field
       - run: python examples/verify_png.py
       - run: python examples/verify_ccsds.py

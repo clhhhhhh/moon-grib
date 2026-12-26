@@ -43,15 +43,26 @@ pub fn IndexedArchive::metadata(
   let identification = self.source.read_exact(field.identification.offset, 21)
   let grid = self.source.read_exact(field.grid_definition.offset, 14)
   let representation = self.source.read_exact(field.representation.offset, 11)
-  let product_length = if field.product_definition.length < 34 {
+  let product_length = if field.product_definition.length < product_prefix_size {
     field.product_definition.length
   } else {
-    34
+    product_prefix_size
   }
-  let product = self.source.read_exact(
+  let prefix = self.source.read_exact(
     field.product_definition.offset,
     product_length,
   )
+  let (_, surface, _) = product_offsets(
+    prefix,
+    0,
+    field.product_definition.length,
+  )
+  let product = if surface + 12 > product_length &&
+    surface + 12 <= field.product_definition.length {
+    self.source.read_exact(field.product_definition.offset, surface + 12)
+  } else {
+    prefix
+  }
   metadata_from_headers(
     field, index, identification, 0, grid, 0, representation, 0, product, 0,
   )

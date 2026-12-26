@@ -59,6 +59,7 @@ pub struct Archive {
 pub fn Archive::aggregation_interval(Self, Int32) -> AggregationInterval? raise GribError
 pub fn Archive::decode(Self, Int32) -> DecodedField raise GribError
 pub fn Archive::decode_bifourier(Self, Int32) -> Array[Double] raise GribError
+pub fn Archive::decode_scan(Self, Int32) -> ScanValues raise GribError
 pub fn Archive::decode_spectral(Self, Int32) -> SpectralField raise GribError
 pub fn Archive::field(Self, Int32) -> Field raise GribError
 pub fn Archive::field_count(Self) -> Int32
@@ -66,8 +67,10 @@ pub fn Archive::grid(Self, Int32) -> Grid raise GribError
 pub fn Archive::metadata(Self, Int32) -> Metadata raise GribError
 pub fn Archive::point_series(Self, Filter, Position, ReferenceTime, ReferenceTime, options? : SeriesOptions) -> Array[SeriesPoint] raise GribError
 pub fn Archive::regional_series(Self, Filter, Bounds, ReferenceTime, ReferenceTime, max_fields? : Int32, max_points? : Int32) -> Array[RegionalSeriesPoint] raise GribError
+pub fn Archive::replace_template_scalar(Self, Int32, Int32, Int32, UInt64) -> Bytes raise GribError
 pub fn Archive::select(Self, Filter) -> Array[Metadata] raise GribError
 pub fn Archive::select_valid_time(Self, Filter, ReferenceTime, ReferenceTime) -> Array[Metadata] raise GribError
+pub fn Archive::template_scalars(Self, Int32, Int32) -> Array[TemplateScalar] raise GribError
 pub fn Archive::validate(Self, decode_values? : Bool) -> Array[FieldDiagnostic]
 
 pub(all) struct AreaStatistics {
@@ -99,7 +102,7 @@ pub struct DecodedField {
   bytes : Bytes
   grid : Grid
   payload : Int32
-  // private fields
+  values : ScanValues
 }
 pub fn DecodedField::area_statistics(Self, Bounds, max_points? : Int32) -> AreaStatistics raise GribError
 pub fn DecodedField::at(Self, Int32, Int32) -> Sample raise GribError
@@ -323,6 +326,15 @@ pub(all) struct Sample {
 }
 pub fn Sample::json(Self) -> @json.Json
 
+pub struct ScanValues {
+  bytes : Bytes
+  points : Int32
+  payload : Int32
+  // private fields
+}
+pub fn ScanValues::at(Self, Int32) -> Double? raise GribError
+pub fn ScanValues::length(Self) -> Int32
+
 pub(all) struct SeriesOptions {
   interpolation : InterpolationMethod
   missing : MissingPolicy
@@ -386,6 +398,12 @@ pub(all) struct TargetGrid {
   west : Double
   latitude_spacing : Double
   longitude_spacing : Double
+}
+
+pub(all) struct TemplateScalar {
+  octet : Int32
+  width : Int32
+  raw : UInt64
 }
 
 pub(all) struct Variable {

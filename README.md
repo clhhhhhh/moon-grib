@@ -38,11 +38,13 @@ moon run cmd/main --target js -- raster examples/forecast.grib2 0 100 39 102 40 
 | 能力 | 入口或范围 |
 | --- | --- |
 | 文件和消息 | `open_archive` 从内存打开，`open_indexed` 按需读取。支持连续消息、消息内多字段、可选本地节和先前位图引用 |
-| 网格 | 规则经纬网格 3.0、规则高斯网格 3.40，支持正反方向、行列优先、交替扫描和缺测位图。规则经纬网可从无歧义的端点推算缺失步长。缩减网格和交错网格超出当前范围 |
+| 地理窗口 | 规则经纬网格 3.0、规则高斯网格 3.40，支持正反方向、行列优先、交替扫描和缺测位图。规则经纬网可从无歧义的端点推算缺失步长 |
+| 扫描顺序 | `scan-values FILE FIELD` 在不依赖经纬度投影的情况下读取格点值和缺测位置。已对照旋转、极射赤面和缩减高斯等样例，输出索引从 0 开始 |
+| 模板字段 | `scalars FILE FIELD SECTION` 输出第 3、4、5 节固定字段的起始字节、宽度和无符号原始值。位置从 1 开始。`set-scalar FILE FIELD SECTION OCTET RAW` 输出修改后的整条消息，调用方须确保语义和共享节一致 |
 | 内存读取 | 简单打包 5.0、通用组拆分 5.2、一阶及二阶空间差分 5.3、单精度或双精度 IEEE 5.4、JPEG 2000 5.40、PNG 5.41、无符号 CCSDS 5.42，以及带代表值的游程打包 5.200 |
 | 读取文件范围 | `range-window` 按需读取 5.0 和 5.4 的偏移区间，`range-inventory` 仅读取消息结构和元数据 |
 | 查询和比较 | `point`、`stats`、`estimate`、`profile`、`compare`。支持最近邻、双线性插值和缺测策略 |
-| 时间轴 | 支持瞬时产品的有效时刻、点位和区域时间序列，`interval` 展示模板 4.8–4.12 的区间与统计描述 |
+| 时间轴 | 支持瞬时产品的有效时刻、点位和区域时间序列。`interval FILE all` 逐字段输出统计区间，已与 ecCodes 核对 79 个含统计区间的业务产品模板 |
 | 谱系数 | `spectral FILE FIELD` 读取 3.50 搭配 5.50 或三角截断 5.51 的球谐系数。用 `encode_spectral_simple` 和 `encode_spectral_complex` 写出三角截断谱场 |
 | 分组编码 | `encode_grouped` 用于规则经纬网格，`order=0` 写出 5.2，`order=1` 或 `order=2` 写出 5.3。缺测位置使用位图 |
 | 导出和编码 | 窗口 CSV、JSON Lines、ASCII Grid、PGM。MoonBit API 可编码规则经纬网格的简单整数打包、IEEE64、JPEG 2000、PNG、无符号 CCSDS 或 8 位代表值游程 |

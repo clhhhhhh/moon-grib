@@ -9,9 +9,9 @@ pub fn DecodedField::scan_window(
 ) -> Array[Sample] raise GribError {
   let (rows, columns) = window_ranges(self.grid, bounds, max_points)
   if self.grid.points > scan_limit {
-    raise Unsupported(self.payload, "full-grid scan exceeds scan limit")
+    raise Unsupported(self.values.payload, "full-grid scan exceeds scan limit")
   }
-  let cursor = self.difference.map(_ => difference_cursor())
+  let cursor = self.values.difference.map(_ => difference_cursor())
   let result : Array[Sample] = []
   for row in 0..<self.grid.rows {
     let row_selected = row >= rows.start && row < rows.end

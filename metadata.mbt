@@ -119,6 +119,54 @@ pub fn Archive::metadata(
 }
 
 ///|
+fn product_offsets(
+  bytes : Bytes,
+  at : Int32,
+  length : Int32,
+) -> (Int32, Int32, Int32) raise GribError {
+  let id = u16(bytes, at + 7)
+  let (unit, surface, interval) = fixed_product_offsets(id)
+  let count_offset = match id {
+    53 | 54 => 12
+    57 | 58 | 67 | 68 => 19
+    113 | 114 | 115 | 116 => 16
+    34 | 206 => 22
+    91 => 34
+    _ => return (unit, surface, interval)
+  }
+  if length <= count_offset || bytes.length() - at <= count_offset {
+    raise Invalid(at, "truncated product repeat count")
+  }
+  let count = byte_at(bytes, at + count_offset)
+  match id {
+    53 | 54 => (21 + 2 * count, 26 + 2 * count, -1)
+    57 | 58 | 67 | 68 => {
+      let shift = 5 * count
+      let end = match id {
+        67 => 43 + shift
+        68 => 46 + shift
+        _ => -1
+      }
+      (26 + shift, 31 + shift, end)
+    }
+    34 => (unit, surface, 26 + 11 * count)
+    206 => (unit, surface, 32 + 19 * count)
+    91 => (unit, surface, 35 + 12 * count)
+    _ => {
+      if count == 0 {
+        raise Invalid(at + count_offset, "missing tile attribute")
+      }
+      let end = match id {
+        114 => 58 + count
+        116 => 67 + count
+        _ => -1
+      }
+      (41 + count, 46 + count, end)
+    }
+  }
+}
+
+///|
 fn metadata_from_headers(
   field : Field,
   index : Int32,
@@ -135,31 +183,33 @@ fn metadata_from_headers(
     raise Invalid(product, "truncated product header")
   }
   let product_template = u16(product_bytes, product + 7)
-  // Chemical and aerosol products insert descriptors before the forecast.
-  // PDT 4.44 also uses a shorter forecast field and is excluded here.
-  let (shift, minimum) = match product_template {
-    0 | 1 | 2 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 => (0, 34)
-    3 => (0, 68)
-    4 => (0, 64)
-    15 => (0, 37)
-    40 => (2, 36)
-    41 => (2, 39)
-    42 => (2, 60)
-    43 => (2, 63)
-    45 => (13, 50)
-    46 => (13, 71)
-    47 => (13, 74)
-    48 => (24, 58)
-    49 => (24, 61)
-    60 => (0, 44)
-    61 => (0, 68)
-    _ => (0, 0)
+  let (unit, surface, _) = product_offsets(
+    product_bytes,
+    product,
+    field.product_definition.length,
+  )
+  let minimum = match product_template {
+    3 => 68
+    4 => 64
+    15 => 37
+    41 => 39
+    42 => 60
+    43 => 63
+    45 => 50
+    46 => 71
+    47 => 74
+    49 => 61
+    60 => 44
+    61 => 68
+    _ => 11
   }
-  let common = minimum > 0
-  let base = product + shift
-  if common &&
-    field.product_definition.length <
-    minimum + 4 * u16(product_bytes, product + 5) {
+  let available = field.product_definition.length -
+    4 * u16(product_bytes, product + 5)
+  if available < minimum ||
+    available < unit + 5 ||
+    available < surface + 12 ||
+    product_bytes.length() - product < unit + 5 ||
+    product_bytes.length() - product < surface + 12 {
     raise Invalid(product, "truncated product metadata")
   }
   {
@@ -175,24 +225,24 @@ fn metadata_from_headers(
     product_template,
     grid_template: u16(grid, grid_start + 12),
     packing_template: u16(representation, representation_start + 9),
-    forecast_unit: if common && byte_at(product_bytes, base + 17) != 255 {
-      Some(byte_at(product_bytes, base + 17))
+    forecast_unit: if unit >= 0 && byte_at(product_bytes, product + unit) != 255 {
+      Some(byte_at(product_bytes, product + unit))
     } else {
       None
     },
-    forecast_offset: if common &&
-      unsigned(product_bytes, base + 18, 4) != 4294967295UL {
-      Some(signed_magnitude(product_bytes, base + 18, 4))
+    forecast_offset: if unit >= 0 &&
+      unsigned(product_bytes, product + unit + 1, 4) != 4294967295UL {
+      Some(signed_magnitude(product_bytes, product + unit + 1, 4))
     } else {
       None
     },
-    first_surface: if common {
-      read_surface(product_bytes, base + 22)
+    first_surface: if surface >= 0 {
+      read_surface(product_bytes, product + surface)
     } else {
       None
     },
-    second_surface: if common {
-      read_surface(product_bytes, base + 28)
+    second_surface: if surface >= 0 {
+      read_surface(product_bytes, product + surface + 6)
     } else {
       None
     },

@@ -42,6 +42,43 @@ fn main {
   try {
     match args[2:] {
       ["range-inventory", path] => range_inventory(path)
+      ["scan-values", path, index] => {
+        let scan = load(path).decode_scan(parse_index(index))
+        println("index,value")
+        for i in 0..<scan.length() {
+          let value = scan.at(i).map(v => v.to_string()).unwrap_or("")
+          println(i.to_string() + "," + value)
+        }
+      }
+      ["set-scalar", path, index, section, octet, raw] => {
+        let value = @string.parse_uint64(raw[:]) catch {
+          _ => raise @grib.Invalid(0, "expected unsigned raw value")
+        }
+        write_bytes_stdout(
+          load(path).replace_template_scalar(
+            parse_index(index),
+            parse_index(section),
+            parse_index(octet),
+            value,
+          ),
+        )
+      }
+      ["scalars", path, index, section] => {
+        println("octet,width,raw")
+        for
+          item in load(path).template_scalars(
+            parse_index(index),
+            parse_index(section),
+          ) {
+          println(
+            item.octet.to_string() +
+            "," +
+            item.width.to_string() +
+            "," +
+            item.raw.to_string(),
+          )
+        }
+      }
       ["extract-message", path, index] =>
         extract_message(path, parse_index(index))
       ["field-span", path, index] => print_field_span(path, parse_index(index))
@@ -125,6 +162,18 @@ fn main {
           start,
           end,
         )
+      ["interval", path, "all"] => {
+        let archive = load(path)
+        for i in 0..<archive.field_count() {
+          let result = archive.aggregation_interval(i)
+          println(
+            result
+            .map(value => value.json())
+            .unwrap_or(Json::null())
+            .stringify(),
+          )
+        }
+      }
       ["interval", path, index] => print_interval(path, index)
       ["raster", path, index, west, south, east, north, format] =>
         print_raster(path, index, coordinates(west, south, east, north), format)
