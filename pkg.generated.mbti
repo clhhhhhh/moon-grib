@@ -72,6 +72,7 @@ pub fn Archive::select(Self, Filter) -> Array[Metadata] raise GribError
 pub fn Archive::select_valid_time(Self, Filter, ReferenceTime, ReferenceTime) -> Array[Metadata] raise GribError
 pub fn Archive::template_scalars(Self, Int32, Int32) -> Array[TemplateScalar] raise GribError
 pub fn Archive::validate(Self, decode_values? : Bool) -> Array[FieldDiagnostic]
+pub fn Archive::window(Self, Int32, Bounds, max_points? : Int32) -> Array[Sample] raise GribError
 
 pub(all) struct AreaStatistics {
   points : Int32

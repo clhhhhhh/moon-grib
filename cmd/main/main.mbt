@@ -121,16 +121,16 @@ fn main {
         let field_index = parse_index(index)
         if command == "range-window" {
           range_window(path, field_index, bounds)
+        } else if command == "window" {
+          write_stdout(
+            @grib.samples_csv(load(path).window(field_index, bounds)),
+          )
         } else {
           let field = load(path).decode(field_index)
           if command == "stats" {
             println(field.statistics(bounds).json().stringify())
           } else {
-            let samples = if command == "scan-window" {
-              field.scan_window(bounds)
-            } else {
-              field.window(bounds)
-            }
+            let samples = field.scan_window(bounds)
             write_stdout(@grib.samples_csv(samples))
           }
         }

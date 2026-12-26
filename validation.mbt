@@ -32,16 +32,13 @@ pub fn Archive::validate(
           }
         }
       } else {
-        let field = self.decode(index)
-        if decode_values {
-          let (rows, columns) = field.dimensions()
-          let cursor = field.values.difference.map(_ => difference_cursor())
-          for row in 0..<rows {
-            for column in 0..<columns {
-              ignore(field.at_cursor(row, column, cursor))
-            }
-          }
-        }
+        self.visit_grid_window(
+          index,
+          { west: -180.0, east: 180.0, south: -90.0, north: 90.0, },
+          2147483647,
+          _ => (),
+          validate_only=!decode_values,
+        )
       }
       Ready
     } catch {
