@@ -1,0 +1,104 @@
+"""Compare projection coordinates, bitmap values and window membership."""
+import csv
+import io
+from pathlib import Path
+import subprocess
+import tempfile
+
+import eccodes as ec
+import numpy as np
+from pyproj import Transformer
+
+from verify_scan import CLI
+
+
+def build(template, south=False, tangent=False):
+    sample = "regular_gg_sfc_grib2" if template == 41 else "regular_ll_sfc_grib2"
+    h = ec.codes_grib_new_from_samples(sample)
+    try:
+        ec.codes_set(h, "gridDefinitionTemplateNumber", template)
+        sign = -1 if south else 1
+        if template in (1, 41):
+            keys = dict(latitudeOfSouthernPoleInDegrees=-37,
+                        longitudeOfSouthernPoleInDegrees=165, angleOfRotationInDegrees=0)
+        else:
+            keys = dict(latitudeOfFirstGridPointInDegrees=45 * sign,
+                        longitudeOfFirstGridPointInDegrees=177,
+                        LaDInDegrees=30 * sign, DxInMetres=32000, DyInMetres=27000,
+                        scanningMode=64)
+            if template == 30:
+                keys.update(LoVInDegrees=170, Latin1InDegrees=30 * sign,
+                            Latin2InDegrees=(30 if tangent else 60) * sign,
+                            projectionCentreFlag=128 if south else 0)
+            elif template == 20:
+                keys.update(orientationOfTheGridInDegrees=170,
+                            projectionCentreFlag=128 if south else 0,
+                            LaDInDegrees=60 * sign)
+            elif template == 10:
+                keys.update(latitudeOfLastGridPointInDegrees=51,
+                            longitudeOfLastGridPointInDegrees=182)
+        for key, value in keys.items():
+            ec.codes_set(h, key, value)
+        ec.codes_set(h, "bitmapPresent", 1)
+        ec.codes_set(h, "missingValue", 9999.0)
+        n = ec.codes_get(h, "Ni") * ec.codes_get(h, "Nj")
+        values = np.arange(n, dtype=float) / 8
+        values[::9] = 9999
+        ec.codes_set_values(h, values)
+        return ec.codes_get_message(h)
+    finally:
+        ec.codes_release(h)
+
+
+def check(path, template, south=False, tangent=False):
+    path.write_bytes(build(template, south, tangent))
+    with path.open("rb") as f:
+        h = ec.codes_grib_new_from_file(f)
+        try:
+            width = ec.codes_get(h, "Ni")
+            lat = ec.codes_get_array(h, "latitudes")
+            lon = (ec.codes_get_array(h, "longitudes") + 180) % 360 - 180
+            values = ec.codes_get_values(h)
+            start = ec.codes_get(h, "offsetSection3")
+        finally:
+            ec.codes_release(h)
+    if template == 41:
+        # Use the unrotated Gaussian axes and PROJ's independent inverse rotation.
+        base = ec.codes_grib_new_from_samples("regular_gg_sfc_grib2")
+        try:
+            transform = Transformer.from_pipeline(
+                "+proj=pipeline +step +proj=unitconvert +xy_in=deg +xy_out=rad "
+                "+step +inv +proj=ob_tran +o_proj=longlat +o_lon_p=0 +o_lat_p=37 +lon_0=165 "
+                "+step +proj=unitconvert +xy_in=rad +xy_out=deg")
+            lon, lat = transform.transform(ec.codes_get_array(base, "longitudes"),
+                                           ec.codes_get_array(base, "latitudes"))
+        finally:
+            ec.codes_release(base)
+    for bounds in [(-180, -90, 180, 90), (178.1, -88, -179.2, 88)]:
+        w, s, e, n = bounds
+        idx = ((lon >= w) | (lon <= e)) if w > e else ((lon >= w) & (lon <= e))
+        indices = np.flatnonzero(idx & (lat >= s) & (lat <= n))
+        out = subprocess.check_output(["node", CLI, "window", path, "0", *map(str, bounds)], text=True)
+        for row, i in zip(csv.DictReader(io.StringIO(out)), indices, strict=True):
+            assert (int(row["row"]), int(row["column"])) == divmod(i, width)
+            diff = abs((float(row["longitude"]) - lon[i] + 180) % 360 - 180)
+            assert diff < 2e-5 and abs(float(row["latitude"]) - lat[i]) < 2e-5, (
+                template, south, i, row, lat[i], lon[i])
+            assert (float(row["value"]) if row["value"] else 9999) == values[i]
+    bad = bytearray(path.read_bytes())
+    bad[start + 30:start + 34] = bytes(4)
+    path.write_bytes(bad)
+    p = subprocess.run(["node", CLI, "window", path, "0", "-180", "-90", "180", "90"],
+                       capture_output=True)
+    assert p.returncode == 2 and not p.stdout
+    print(f"3.{template} south={south} tangent={tangent}: {len(values)} points")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "projection.grib2"
+        for number in (1, 41, 10, 20, 30):
+            check(path, number)
+        check(path, 20, south=True)
+        check(path, 30, south=True)
+        check(path, 30, tangent=True)

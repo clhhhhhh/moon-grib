@@ -32,6 +32,11 @@ fn Archive::visit_grid_window(
   let b = self.bytes
   let id = u16(b, at + 12)
   let width = byte_at(b, at + 10)
+  if id == 1 || id == 41 || id == 20 || id == 30 || id == 10 {
+    return self.visit_projected(
+      index, span, id, bounds, max_points, emit, validate_only,
+    )
+  }
   if width == 0 || (id != 0 && id != 40) {
     let field = self.decode(index)
     if !validate_only {

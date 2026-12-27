@@ -27,6 +27,16 @@ fn parse_grid(bytes : Bytes, span : Span) -> Grid raise GribError {
       "unsupported grid template 3." + template.to_string(),
     )
   }
+  parse_angular_axes(bytes, span, template)
+}
+
+///|
+fn parse_angular_axes(
+  bytes : Bytes,
+  span : Span,
+  template : Int32,
+) -> Grid raise GribError {
+  let at = span.offset
   if span.length < 72 {
     raise Invalid(at, "truncated regular latitude/longitude grid")
   }
