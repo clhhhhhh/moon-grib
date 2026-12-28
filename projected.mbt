@@ -79,6 +79,7 @@ fn rotation(
 
 ///|
 fn projected_grid(
+  eccodes_grid5 : Bool,
   b : Bytes,
   span : Span,
   id : Int32,
@@ -141,7 +142,9 @@ fn projected_grid(
     } else {
       basic.to_double() / parts.to_double()
     }
-    let start = at + required
+    // Both layouts have identical length, so require explicit producer selection.
+    let trailing = id == 5 && eccodes_grid5
+    let start = at + (if trailing { 48 } else { required })
     let read = i => signed_magnitude(b, start + 4 * i, 4).to_double() * unit
     for i in 0..<(columns + rows) {
       if unsigned(b, start + 4 * i, 4) == 4294967295UL ||
@@ -150,7 +153,7 @@ fn projected_grid(
       }
     }
     let rotate = if id == 5 {
-      rotation(b, at + 48, unit)
+      rotation(b, if trailing { at + span.length - 12 } else { at + 48 }, unit)
     } else {
       (lat, lon) => (lat, normalize_longitude(lon))
     }
@@ -249,7 +252,7 @@ fn Archive::visit_projected(
   emit : (Sample) -> Unit,
   validate_only : Bool,
 ) -> Unit raise GribError {
-  let projection = projected_grid(self.bytes, span, id)
+  let projection = projected_grid(self.eccodes_grid5, self.bytes, span, id)
   let values = self.decode_scan(index)
   if validate_only {
     return

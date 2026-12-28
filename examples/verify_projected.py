@@ -12,7 +12,7 @@ from pyproj import Transformer
 from verify_scan import CLI
 
 
-def build(template, south=False, tangent=False):
+def build(template, south=False, tangent=False, trailing=False):
     sample = "regular_gg_sfc_grib2" if template == 41 else "regular_ll_sfc_grib2"
     h = ec.codes_grib_new_from_samples(sample)
     try:
@@ -58,6 +58,10 @@ def build(template, south=False, tangent=False):
                 msg[start-12:start] = bytes.fromhex("82349340 09d5b340 00000000")
             xs = [170 + i * i / 8 for i in range(16)]
             ys = [45 - j * j / 8 for j in range(31)]
+            if trailing:
+                ec.codes_set_array(h, "longitude", [round(x * 1e6) for x in xs])
+                ec.codes_set_array(h, "latitude", [round(y * 1e6) for y in ys])
+                return ec.codes_get_message(h)
             for i, v in enumerate(xs + ys):
                 raw = round(abs(v) * 1e6) | (0x80000000 if v < 0 else 0)
                 msg[start + 4*i:start + 4*i + 4] = raw.to_bytes(4, "big")
@@ -67,8 +71,9 @@ def build(template, south=False, tangent=False):
         ec.codes_release(h)
 
 
-def check(path, template, south=False, tangent=False):
-    path.write_bytes(build(template, south, tangent))
+def check(path, template, south=False, tangent=False, trailing=False):
+    command = "window-eccodes" if trailing else "window"
+    path.write_bytes(build(template, south, tangent, trailing))
     with path.open("rb") as f:
         h = ec.codes_grib_new_from_file(f)
         try:
@@ -102,7 +107,7 @@ def check(path, template, south=False, tangent=False):
         w, s, e, n = bounds
         idx = ((lon >= w) | (lon <= e)) if w > e else ((lon >= w) & (lon <= e))
         indices = np.flatnonzero(idx & (lat >= s) & (lat <= n))
-        out = subprocess.check_output(["node", CLI, "window", path, "0", *map(str, bounds)], text=True)
+        out = subprocess.check_output(["node", CLI, command, path, "0", *map(str, bounds)], text=True)
         for row, i in zip(csv.DictReader(io.StringIO(out)), indices, strict=True):
             assert (int(row["row"]), int(row["column"])) == divmod(i, width)
             diff = abs((float(row["longitude"]) - lon[i] + 180) % 360 - 180)
@@ -111,15 +116,15 @@ def check(path, template, south=False, tangent=False):
             assert (float(row["value"]) if row["value"] else 9999) == values[i]
     bad = bytearray(path.read_bytes())
     if template in (4, 5):
-        last = start + (48 if template == 4 else 60) + 47 * 4
+        last = start + (48 if template == 4 or trailing else 60) + 47 * 4
         bad[last - 4:last] = bytes([255]) * 4
     else:
         bad[start + 30:start + 34] = bytes(4)
     path.write_bytes(bad)
-    p = subprocess.run(["node", CLI, "window", path, "0", "-180", "-90", "180", "90"],
+    p = subprocess.run(["node", CLI, command, path, "0", "-180", "-90", "180", "90"],
                        capture_output=True)
     assert p.returncode == 2 and not p.stdout
-    print(f"3.{template} south={south} tangent={tangent}: {len(values)} points")
+    print(f"3.{template} trailing={trailing} south={south} tangent={tangent}: {len(values)} points")
 
 
 if __name__ == "__main__":
@@ -127,6 +132,7 @@ if __name__ == "__main__":
         path = Path(folder) / "projection.grib2"
         check(path, 4)
         check(path, 5)
+        check(path, 5, trailing=True)
         for number in (1, 41, 10, 20, 30):
             check(path, number)
         check(path, 20, south=True)

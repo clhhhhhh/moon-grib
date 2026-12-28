@@ -93,3 +93,7 @@ python -B examples/verify_encoded.py
 ```
 
 示例生成同一时次的五种 GRIB2 字段，列出字段清单，提取 3 × 2 的温度窗口并导出 PGM。示例对照简单打包、PNG 和 CCSDS 的窗口输出，检查缺测格点及图像尺寸。ecCodes 另行核对五条自编码消息的时间、坐标、数值和缺测状态。
+
+### 读取 ecCodes 尾置旋转参数的 3.5 网格
+
+当前源码的 `open_archive(bytes, eccodes_grid5=true)` 可用于旋转参数位于经纬度数组之后的 3.5 文件。命令行使用 `node _build/js/debug/build/cmd/main/main.js window-eccodes input.grib2 0 -180 -90 180 90`。标准 WMO 排列仍使用 `window`。两种布局长度相同，选错可能产生看似合理的错误坐标。该选项作用于整个归档中的 3.5 网格，其他模板不变。

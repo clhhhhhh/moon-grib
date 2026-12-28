@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "clhhhhhh/moon-grib"
 
 import {
@@ -26,7 +26,7 @@ pub fn encode_spectral_complex(Int32, Int32, ProductSpec, Array[Double], width? 
 
 pub fn encode_spectral_simple(Int32, ProductSpec, IntegerPackingSpec, Float, Array[UInt32]) -> Bytes raise GribError
 
-pub fn open_archive(Bytes, jpeg_decoder? : (Bytes) -> Bytes?) -> Archive raise GribError
+pub fn open_archive(Bytes, eccodes_grid5? : Bool, jpeg_decoder? : (Bytes) -> Bytes?) -> Archive raise GribError
 
 pub fn open_indexed(ByteSource) -> IndexedArchive raise GribError
 

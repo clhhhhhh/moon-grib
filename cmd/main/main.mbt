@@ -14,9 +14,17 @@ extern "js" fn report_error(message : String) -> Unit =
   #| message => { console.error(message); process.exitCode = 2; }
 
 ///|
-fn load(path : String) -> @grib.Archive raise @grib.GribError {
+fn load(
+  path : String,
+  eccodes_grid5~ : Bool = false,
+) -> @grib.Archive raise @grib.GribError {
   match read_bytes(path) {
-    Some(bytes) => @grib.open_archive(bytes, jpeg_decoder=@grib.openjpeg_decode)
+    Some(bytes) =>
+      @grib.open_archive(
+        bytes,
+        eccodes_grid5~,
+        jpeg_decoder=@grib.openjpeg_decode,
+      )
     None =>
       raise @grib.Invalid(0, "could not read a regular file up to 512 MiB")
   }
@@ -107,6 +115,7 @@ fn main {
       }
       [
         "window"
+        | "window-eccodes"
         | "stats"
         | "range-window"
         | "scan-window" as command,
@@ -121,9 +130,13 @@ fn main {
         let field_index = parse_index(index)
         if command == "range-window" {
           range_window(path, field_index, bounds)
-        } else if command == "window" {
+        } else if command == "window" || command == "window-eccodes" {
           write_stdout(
-            @grib.samples_csv(load(path).window(field_index, bounds)),
+            @grib.samples_csv(
+              load(path, eccodes_grid5=command == "window-eccodes").window(
+                field_index, bounds,
+              ),
+            ),
           )
         } else {
           let field = load(path).decode(field_index)
