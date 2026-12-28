@@ -92,6 +92,7 @@ fn projected_grid(
     4 => 48
     5 => 60
     10 => 72
+    140 => 64
     20 => 65
     _ => 81
   }
@@ -109,7 +110,16 @@ fn projected_grid(
   }
   let scan = byte_at(
     b,
-    at + (if id == 4 || id == 5 { 47 } else if id == 10 { 59 } else { 64 }),
+    at +
+    (if id == 4 || id == 5 {
+      47
+    } else if id == 140 {
+      63
+    } else if id == 10 {
+      59
+    } else {
+      64
+    }),
   )
   if (scan & 15) != 0 {
     raise Unsupported(at, "staggered projected scan")
@@ -165,7 +175,7 @@ fn projected_grid(
   }
   let lat = degrees(38)
   let lon = degrees(42)
-  let standard = degrees(47)
+  let standard = degrees(if id == 140 { 46 } else { 47 })
   if lat.abs() > 90.0 || lon.abs() > 360.0 || standard.abs() > 90.0 {
     raise Invalid(at + 38, "projection angles out of range")
   }
@@ -181,6 +191,52 @@ fn projected_grid(
   }
   let dx = x.to_double() * (if (scan & 128) == 0 { 0.001 } else { -0.001 })
   let dy = y.to_double() * (if (scan & 64) == 0 { -0.001 } else { 0.001 })
+  if id == 140 {
+    let origin = degrees(50)
+    if origin.abs() > 360.0 {
+      raise Invalid(at + 50, "invalid central longitude")
+    }
+    // Lambert azimuthal equal area, normalized to the unit sphere.
+    let sin0 = @math.sin(standard * RAD)
+    let cos0 = @math.cos(standard * RAD)
+    let delta = normalize_longitude(lon - origin) * RAD
+    let a = @math.cos(lat * RAD) * @math.cos(delta)
+    let b = @math.sin(lat * RAD)
+    let denom = 1.0 + sin0 * b + cos0 * a
+    if denom <= 1.0e-14 {
+      raise Invalid(at + 38, "first point at projection antipode")
+    }
+    let scale = (2.0 / denom).sqrt()
+    let x0 = scale * @math.cos(lat * RAD) * @math.sin(delta)
+    let y0 = scale * (cos0 * b - sin0 * a)
+    let u = dx / radius
+    let v = dy / radius
+    // The disk is convex, so checking all four corners covers the rectangle.
+    for i in [0, columns - 1] {
+      for j in [0, rows - 1] {
+        let xx = x0 + i.to_double() * u
+        let yy = y0 + j.to_double() * v
+        if xx * xx + yy * yy >= 4.0 {
+          raise Invalid(at + 55, "grid outside Lambert azimuthal disk")
+        }
+      }
+    }
+    let coordinates = (r : Int32, c : Int32) => {
+      let xx = x0 + c.to_double() * u
+      let yy = y0 + r.to_double() * v
+      let d = xx * xx + yy * yy
+      let cos_c = 1.0 - d / 2.0
+      let f = (1.0 - d / 4.0).sqrt()
+      let east = xx * f
+      let north = cos_c * sin0 + yy * f * cos0
+      let front = cos_c * cos0 - yy * f * sin0
+      (
+        @math.atan2(north, (east * east + front * front).sqrt()) / RAD,
+        normalize_longitude(origin + @math.atan2(east, front) / RAD),
+      )
+    }
+    return { axes, coordinates, }
+  }
   if id == 10 {
     if degrees(60) != 0.0 || lat.abs() >= 90.0 || standard.abs() >= 90.0 {
       raise Unsupported(at, "expected unrotated Mercator away from the poles")

@@ -20,7 +20,13 @@ def build(template, south=False, tangent=False, trailing=False):
         if template in (4, 5):
             ec.codes_set(h, "scanningMode", 0)
         sign = -1 if south else 1
-        if template == 4:
+        if template == 140:
+            keys = dict(latitudeOfFirstGridPointInDegrees=45 * sign,
+                        longitudeOfFirstGridPointInDegrees=177,
+                        standardParallelInDegrees=50 * sign, centralLongitudeInDegrees=170,
+                        xDirectionGridLengthInMetres=32000, yDirectionGridLengthInMetres=27000,
+                        scanningMode=0 if south else 64)
+        elif template == 4:
             keys = {}
         elif template in (1, 5, 41):
             keys = dict(latitudeOfSouthernPoleInDegrees=-37,
@@ -78,7 +84,16 @@ def check(path, template, south=False, tangent=False, trailing=False):
         h = ec.codes_grib_new_from_file(f)
         try:
             width = ec.codes_get(h, "Ni")
-            if template in (4, 5):
+            if template == 140:
+                sign = -1 if south else 1
+                proj = Transformer.from_pipeline(
+                    f"+proj=laea +lat_0={50*sign} +lon_0=170 +R=6371229")
+                x, y = proj.transform(177, sign * 45)
+                offsets = np.arange(width * ec.codes_get(h, "Nj"))
+                lon, lat = proj.transform(x + (offsets % width) * 32000,
+                                          y + sign * (offsets // width) * 27000,
+                                          direction="INVERSE")
+            elif template in (4, 5):
                 lon = np.tile(170 + np.arange(16)**2 / 8, 31)
                 lat = np.repeat(45 - np.arange(31)**2 / 8, 16)
                 lon = (lon + 180) % 360 - 180
@@ -130,6 +145,8 @@ def check(path, template, south=False, tangent=False, trailing=False):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "projection.grib2"
+        check(path, 140)
+        check(path, 140, south=True)
         check(path, 4)
         check(path, 5)
         check(path, 5, trailing=True)

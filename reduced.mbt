@@ -38,6 +38,7 @@ fn Archive::visit_grid_window(
     id == 41 ||
     id == 20 ||
     id == 30 ||
+    id == 140 ||
     id == 10 {
     return self.visit_projected(
       index, span, id, bounds, max_points, emit, validate_only,
