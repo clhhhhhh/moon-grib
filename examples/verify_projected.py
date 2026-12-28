@@ -17,8 +17,12 @@ def build(template, south=False, tangent=False):
     h = ec.codes_grib_new_from_samples(sample)
     try:
         ec.codes_set(h, "gridDefinitionTemplateNumber", template)
+        if template in (4, 5):
+            ec.codes_set(h, "scanningMode", 0)
         sign = -1 if south else 1
-        if template in (1, 41):
+        if template == 4:
+            keys = {}
+        elif template in (1, 5, 41):
             keys = dict(latitudeOfSouthernPoleInDegrees=-37,
                         longitudeOfSouthernPoleInDegrees=165, angleOfRotationInDegrees=0)
         else:
@@ -45,6 +49,19 @@ def build(template, south=False, tangent=False):
         values = np.arange(n, dtype=float) / 8
         values[::9] = 9999
         ec.codes_set_values(h, values)
+        if template in (4, 5):
+            start = ec.codes_get(h, "offsetSection3") + (48 if template == 4 else 60)
+            msg = bytearray(ec.codes_get_message(h))
+            # ecCodes can emit the pole after the vectors. Construct WMO v37
+            # octets 49..60 explicitly, independent of that implementation.
+            if template == 5:
+                msg[start-12:start] = bytes.fromhex("82349340 09d5b340 00000000")
+            xs = [170 + i * i / 8 for i in range(16)]
+            ys = [45 - j * j / 8 for j in range(31)]
+            for i, v in enumerate(xs + ys):
+                raw = round(abs(v) * 1e6) | (0x80000000 if v < 0 else 0)
+                msg[start + 4*i:start + 4*i + 4] = raw.to_bytes(4, "big")
+            return bytes(msg)
         return ec.codes_get_message(h)
     finally:
         ec.codes_release(h)
@@ -56,13 +73,18 @@ def check(path, template, south=False, tangent=False):
         h = ec.codes_grib_new_from_file(f)
         try:
             width = ec.codes_get(h, "Ni")
-            lat = ec.codes_get_array(h, "latitudes")
-            lon = (ec.codes_get_array(h, "longitudes") + 180) % 360 - 180
+            if template in (4, 5):
+                lon = np.tile(170 + np.arange(16)**2 / 8, 31)
+                lat = np.repeat(45 - np.arange(31)**2 / 8, 16)
+                lon = (lon + 180) % 360 - 180
+            else:
+                lat = ec.codes_get_array(h, "latitudes")
+                lon = (ec.codes_get_array(h, "longitudes") + 180) % 360 - 180
             values = ec.codes_get_values(h)
             start = ec.codes_get(h, "offsetSection3")
         finally:
             ec.codes_release(h)
-    if template == 41:
+    if template in (5, 41):
         # Use the unrotated Gaussian axes and PROJ's independent inverse rotation.
         base = ec.codes_grib_new_from_samples("regular_gg_sfc_grib2")
         try:
@@ -70,8 +92,10 @@ def check(path, template, south=False, tangent=False):
                 "+proj=pipeline +step +proj=unitconvert +xy_in=deg +xy_out=rad "
                 "+step +inv +proj=ob_tran +o_proj=longlat +o_lon_p=0 +o_lat_p=37 +lon_0=165 "
                 "+step +proj=unitconvert +xy_in=rad +xy_out=deg")
-            lon, lat = transform.transform(ec.codes_get_array(base, "longitudes"),
-                                           ec.codes_get_array(base, "latitudes"))
+            if template == 41:
+                lon = ec.codes_get_array(base, "longitudes")
+                lat = ec.codes_get_array(base, "latitudes")
+            lon, lat = transform.transform(lon, lat)
         finally:
             ec.codes_release(base)
     for bounds in [(-180, -90, 180, 90), (178.1, -88, -179.2, 88)]:
@@ -86,7 +110,11 @@ def check(path, template, south=False, tangent=False):
                 template, south, i, row, lat[i], lon[i])
             assert (float(row["value"]) if row["value"] else 9999) == values[i]
     bad = bytearray(path.read_bytes())
-    bad[start + 30:start + 34] = bytes(4)
+    if template in (4, 5):
+        last = start + (48 if template == 4 else 60) + 47 * 4
+        bad[last - 4:last] = bytes([255]) * 4
+    else:
+        bad[start + 30:start + 34] = bytes(4)
     path.write_bytes(bad)
     p = subprocess.run(["node", CLI, "window", path, "0", "-180", "-90", "180", "90"],
                        capture_output=True)
@@ -97,6 +125,8 @@ def check(path, template, south=False, tangent=False):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "projection.grib2"
+        check(path, 4)
+        check(path, 5)
         for number in (1, 41, 10, 20, 30):
             check(path, number)
         check(path, 20, south=True)

@@ -42,18 +42,31 @@ fn rotated_projection(
   } else {
     basic.to_double() / unsigned(b, at + 42, 4).to_double()
   }
-  let pole = signed_magnitude(b, at + 72, 4).to_double() * unit
-  let origin = signed_magnitude(b, at + 76, 4).to_double() * unit
-  let angle = ieee_single(unsigned(b, at + 80, 4), at + 80)
+  let rotate = rotation(b, at + 72, unit)
+  let coordinates = (row, column) => {
+    rotate(axes.latitude(row), axes.longitude(column))
+  }
+  { axes, coordinates, }
+}
+
+///|
+fn rotation(
+  b : Bytes,
+  start : Int32,
+  unit : Double,
+) -> ((Double, Double) -> (Double, Double)) raise GribError {
+  let pole = signed_magnitude(b, start, 4).to_double() * unit
+  let origin = signed_magnitude(b, start + 4, 4).to_double() * unit
+  let angle = ieee_single(unsigned(b, start + 8, 4), start + 8)
   if pole.abs() > 90.0 || origin.abs() > 360.0 || angle.abs() > 360.0 {
-    raise Invalid(at + 72, "invalid rotation angles")
+    raise Invalid(start, "invalid rotation angles")
   }
   let tilt = (90.0 + pole) * RAD
   let ct = @math.cos(tilt)
   let st = @math.sin(tilt)
-  let coordinates = (row, column) => {
-    let lat = axes.latitude(row) * RAD
-    let lon = axes.longitude(column) * RAD
+  (latitude, longitude) => {
+    let lat = latitude * RAD
+    let lon = longitude * RAD
     let x = @math.cos(lat) * @math.cos(lon)
     let y = @math.cos(lat) * @math.sin(lon)
     let z = @math.sin(lat)
@@ -62,7 +75,6 @@ fn rotated_projection(
     let latitude = @math.atan2(north, (east * east + y * y).sqrt()) / RAD
     (latitude, normalize_longitude(origin - angle + @math.atan2(y, east) / RAD))
   }
-  { axes, coordinates, }
 }
 
 ///|
@@ -76,6 +88,8 @@ fn projected_grid(
   }
   let at = span.offset
   let required = match id {
+    4 => 48
+    5 => 60
     10 => 72
     20 => 65
     _ => 81
@@ -92,7 +106,10 @@ fn projected_grid(
   if points == 0 || rows.to_int64() * columns.to_int64() != points.to_int64() {
     raise Invalid(at + 6, "projected dimensions disagree with point count")
   }
-  let scan = byte_at(b, at + (if id == 10 { 59 } else { 64 }))
+  let scan = byte_at(
+    b,
+    at + (if id == 4 || id == 5 { 47 } else if id == 10 { 59 } else { 64 }),
+  )
   if (scan & 15) != 0 {
     raise Unsupported(at, "staggered projected scan")
   }
@@ -107,6 +124,38 @@ fn projected_grid(
     latitudes: None,
     column_major: (scan & 32) != 0,
     alternating: (scan & 16) != 0,
+  }
+  if id == 4 || id == 5 {
+    let size = required.to_int64() + 4L * (columns.to_int64() + rows.to_int64())
+    if size != span.length.to_int64() {
+      raise Invalid(at, "variable grid coordinate list length")
+    }
+    let basic = unsigned(b, at + 38, 4)
+    let parts = unsigned(b, at + 42, 4)
+    if basic == 4294967295UL ||
+      (basic != 0UL && (parts == 0UL || parts == 4294967295UL)) {
+      raise Invalid(at + 38, "invalid variable grid angle unit")
+    }
+    let unit = if basic == 0UL {
+      0.000001
+    } else {
+      basic.to_double() / parts.to_double()
+    }
+    let start = at + required
+    let read = i => signed_magnitude(b, start + 4 * i, 4).to_double() * unit
+    for i in 0..<(columns + rows) {
+      if unsigned(b, start + 4 * i, 4) == 4294967295UL ||
+        read(i).abs() > (if i < columns { 360.0 } else { 90.0 }) {
+        raise Invalid(start + 4 * i, "invalid variable coordinate")
+      }
+    }
+    let rotate = if id == 5 {
+      rotation(b, at + 48, unit)
+    } else {
+      (lat, lon) => (lat, normalize_longitude(lon))
+    }
+    let coordinates = (row, column) => rotate(read(columns + row), read(column))
+    return { axes, coordinates, }
   }
   let degrees = offset => {
     signed_magnitude(b, at + offset, 4).to_double() / 1000000.0

@@ -32,7 +32,13 @@ fn Archive::visit_grid_window(
   let b = self.bytes
   let id = u16(b, at + 12)
   let width = byte_at(b, at + 10)
-  if id == 1 || id == 41 || id == 20 || id == 30 || id == 10 {
+  if id == 4 ||
+    id == 5 ||
+    id == 1 ||
+    id == 41 ||
+    id == 20 ||
+    id == 30 ||
+    id == 10 {
     return self.visit_projected(
       index, span, id, bounds, max_points, emit, validate_only,
     )
