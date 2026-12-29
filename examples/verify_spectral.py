@@ -15,6 +15,36 @@ from verify_eccodes import CLI, invoke
 from verify_encoded import ENCODER
 
 
+def check_bases(path, fixture, expected):
+    for grid in (51, 52, 53):
+        h = eccodes.codes_new_from_message(fixture)
+        try:
+            eccodes.codes_set(h, "gridDefinitionTemplateNumber", grid)
+            message = bytearray(eccodes.codes_get_message(h))
+            start = eccodes.codes_get(h, "offsetSection3")
+        finally:
+            eccodes.codes_release(h)
+        if grid in (51, 53):
+            struct.pack_into(">IIf", message, start+28, 0x80000000 | 37000000, 165000000, 0.)
+        if grid in (52, 53):
+            offset = start + (40 if grid == 53 else 28)
+            struct.pack_into(">III", message, offset, 45000000, 30000000, 1500000)
+        h = eccodes.codes_new_from_message(bytes(message))
+        try:
+            assert eccodes.codes_get(h, "gridDefinitionTemplateNumber") == grid
+            np.testing.assert_array_equal(eccodes.codes_get_values(h), expected)
+        finally:
+            eccodes.codes_release(h)
+        path.write_bytes(message)
+        rows = csv.DictReader(io.StringIO(invoke("spectral", path, 0)))
+        np.testing.assert_allclose([float(r["coefficient"]) for r in rows], expected,
+                                   rtol=1e-11, atol=1e-11)
+        struct.pack_into(">I", message, start+28, 91000000)
+        path.write_bytes(message)
+        result = subprocess.run(["node", CLI, "verify", path], capture_output=True)
+        assert result.returncode == 2 and "pole latitude" in json.loads(result.stdout)["reason"]
+
+
 def verify_complex(path):
     for precision in (0, 1, 2):
         gid = eccodes.codes_grib_new_from_samples("sh_sfc_grib2")
@@ -34,6 +64,7 @@ def verify_complex(path):
             np.testing.assert_allclose([float(row["coefficient"]) for row in rows],
                                        expected, rtol=1e-11, atol=1e-11)
             assert json.loads(invoke("verify", path))["status"] == "ready"
+            check_bases(path, fixture, expected)
         finally:
             eccodes.codes_release(gid)
 
@@ -103,6 +134,7 @@ def main():
             assert [int(row["index"]) for row in rows] == list(range(size))
             np.testing.assert_array_equal([float(row["coefficient"]) for row in rows], expected)
             assert json.loads(invoke("verify", path))["status"] == "ready"
+            check_bases(path, fixture, expected)
         finally:
             eccodes.codes_release(gid)
 

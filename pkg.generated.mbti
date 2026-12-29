@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn code_status(String, Int32) -> CodeStatus?
+
 pub fn encode_bifourier(Bytes, ProductSpec, FourierSubset, Array[Double], double_subset? : Bool, width? : Int32) -> Bytes raise GribError
 
 pub fn encode_ccsds(RegularGridSpec, ProductSpec, IntegerPackingSpec, Array[UInt32?]) -> Bytes raise GribError
@@ -30,6 +32,8 @@ pub fn encode_simple(RegularGridSpec, ProductSpec, IntegerPackingSpec, Array[UIn
 pub fn encode_spectral_complex(Int32, Int32, ProductSpec, Array[Double], double_subset? : Bool, width? : Int32, laplacian_micro? : Int32) -> Bytes raise GribError
 
 pub fn encode_spectral_simple(Int32, ProductSpec, IntegerPackingSpec, Float, Array[UInt32]) -> Bytes raise GribError
+
+pub fn flag_status(String, Int32, Bool) -> CodeStatus?
 
 pub fn open_archive(Bytes, eccodes_grid5? : Bool, jpeg_decoder? : (Bytes) -> Bytes?) -> Archive raise GribError
 
@@ -104,6 +108,16 @@ pub struct ByteSource {
 pub fn ByteSource::new(Int32, (Int32, Int32) -> Bytes raise GribError) -> Self raise GribError
 pub fn ByteSource::read_exact(Self, Int32, Int32) -> Bytes raise GribError
 pub fn ByteSource::read_span(Self, Span) -> Bytes raise GribError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CodeStatus {
+  Assigned
+  Reserved
+  LocalUse
+  MissingCode
+  Deprecated
+  Experimental
+}
 
 pub struct DecodedField {
   bytes : Bytes
@@ -425,6 +439,7 @@ pub(all) struct Variable {
   category : Int32
   parameter : Int32
 }
+pub fn Variable::code_status(Self) -> (CodeStatus?, CodeStatus?, CodeStatus?)
 
 pub(all) struct WindowDifference {
   evaluated : Int32

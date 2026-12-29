@@ -40,14 +40,14 @@ moon run cmd/main --target js -- raster examples/forecast.grib2 0 100 39 102 40 
 | 文件和消息 | `open_archive` 从内存打开，`open_indexed` 按需读取。支持连续消息、消息内多字段、可选本地节和先前位图引用 |
 | 地理窗口 | 规则经纬网格 3.0、规则高斯网格 3.40，支持正反方向、行列优先、交替扫描和缺测位图。规则经纬网可从无歧义的端点推算缺失步长 |
 | 投影窗口 | `Archive::window`、`window` 和 `verify` 支持可变分辨率经纬网 3.4、按 WMO 第 37 版排列的旋转可变网格 3.5、矩形旋转经纬网 3.1、旋转高斯网 3.41、球面墨卡托 3.10、极射赤面 3.20、兰伯特正形圆锥 3.30、球面兰伯特方位等积 3.140。逐点反投影筛选，耗时随全图点数增长 |
-| 缩减网格 | `Archive::window` 和 CLI `window` 支持从零度经线起、扫描模式为 0 的全经度缩减经纬网和高斯网（3.0、3.40），以及旋转后的 3.1、3.41。旋转网格需要逐点反变换后再筛选。按各行实际点数定位，行号包含空行。矩形插值、统计和范围读取仍限规则网格 |
+| 缩减网格 | `Archive::window` 和 CLI `window` 支持扫描模式为 0 的全经度及区域缩减经纬网和高斯网（3.0、3.40），以及旋转后的 3.1、3.41。旋转网格需要逐点反变换后再筛选。按各行实际点数定位，行号包含空行。矩形插值、统计和范围读取仍限规则网格 |
 | 扫描顺序 | `scan-values FILE FIELD` 在不依赖经纬度投影的情况下读取格点值和缺测位置。已对照旋转、极射赤面和缩减高斯等样例，输出索引从 0 开始 |
 | 模板字段 | `scalars FILE FIELD SECTION` 输出第 3、4、5 节固定字段的起始字节、宽度和无符号原始值。位置从 1 开始。`set-scalar FILE FIELD SECTION OCTET RAW` 输出修改后的整条消息，调用方须确保语义和共享节一致 |
 | 内存读取 | 简单打包 5.0、通用组拆分 5.2、一阶及二阶空间差分 5.3、单精度或双精度 IEEE 5.4、JPEG 2000 5.40、PNG 5.41、无符号 CCSDS 5.42，以及带代表值的游程打包 5.200 |
 | 读取文件范围 | `range-window` 按需读取 5.0 和 5.4 的偏移区间，或对 5.200 从头分块扫描至最后一个请求的游程，`range-inventory` 仅读取消息结构和元数据 |
 | 查询和比较 | `point`、`stats`、`estimate`、`profile`、`compare`。支持最近邻、双线性插值和缺测策略 |
 | 时间轴 | 支持瞬时产品的有效时刻、点位和区域时间序列。`interval FILE all` 逐字段输出统计区间，已与 ecCodes 核对 79 个含统计区间的业务产品模板 |
-| 谱系数 | `spectral FILE FIELD` 读取 3.50 搭配 5.50 或三角截断 5.51 的球谐系数。用 `encode_spectral_simple` 和 `encode_spectral_complex` 写出三角截断谱场 |
+| 谱系数 | `spectral FILE FIELD` 读取 3.50–3.53 搭配 5.50 或三角截断 5.51 的球谐系数。用 `encode_spectral_simple` 和 `encode_spectral_complex` 写出三角截断谱场 |
 | 分组编码 | `encode_grouped` 用于规则经纬网格，`order=0` 写出 5.2，`order=1` 或 `order=2` 写出 5.3。缺测位置使用位图 |
 | 导出和编码 | 窗口 CSV、JSON Lines、ASCII Grid、PGM。MoonBit API 可编码规则经纬网格的简单整数打包、IEEE32/64、JPEG 2000、PNG、无符号 CCSDS 或可选位宽的代表值游程 |
 

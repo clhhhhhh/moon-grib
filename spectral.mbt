@@ -33,14 +33,21 @@ pub fn Archive::decode_spectral(
   let grid = field.grid_definition.offset
   let representation = field.representation.offset
   let template = u16(self.bytes, representation + 9)
-  if u16(self.bytes, grid + 12) != 50 || (template != 50 && template != 51) {
+  let grid_id = u16(self.bytes, grid + 12)
+  if grid_id < 50 || grid_id > 53 || (template != 50 && template != 51) {
     raise Unsupported(
       representation + 9,
-      "expected GRIB2 template 3.50 with 5.50 or 5.51",
+      "expected GRIB2 template 3.50 through 3.53 with 5.50 or 5.51",
     )
   }
   let definition_size = if template == 50 { 24 } else { 35 }
-  if field.grid_definition.length != 28 ||
+  // Rotation and stretching change the coordinate basis, not coefficient order.
+  let expected_grid = match grid_id {
+    50 => 28
+    53 => 52
+    _ => 40
+  }
+  if field.grid_definition.length != expected_grid ||
     field.representation.length != definition_size {
     raise Invalid(grid, "invalid spectral template length")
   }
@@ -62,6 +69,13 @@ pub fn Archive::decode_spectral(
   if packing.count == 0 ||
     packing.count.to_uint64() != unsigned(self.bytes, grid + 6, 4) {
     raise Invalid(grid + 6, "spectral coefficient counts disagree")
+  }
+  for i in 0..<((expected_grid - 28) / 12) {
+    let pole = grid + 28 + i * 12
+    let lat = signed_magnitude(self.bytes, pole, 4)
+    if lat < -90000000 || lat > 90000000 {
+      raise Invalid(pole, "invalid spectral pole latitude")
+    }
   }
   let j = bounded_int(unsigned(self.bytes, grid + 14, 4), grid + 14)
   let k = bounded_int(unsigned(self.bytes, grid + 18, 4), grid + 18)
