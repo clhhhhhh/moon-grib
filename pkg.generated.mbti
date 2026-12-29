@@ -74,6 +74,7 @@ pub fn Archive::ensemble_product(Self, Int32) -> EnsembleProduct? raise GribErro
 pub fn Archive::field(Self, Int32) -> Field raise GribError
 pub fn Archive::field_count(Self) -> Int32
 pub fn Archive::grid(Self, Int32) -> Grid raise GribError
+pub fn Archive::located_window(Self, Int32, Bytes, Array[(Double, Double)], Bounds, max_points? : Int32) -> Array[Sample] raise GribError
 pub fn Archive::metadata(Self, Int32) -> Metadata raise GribError
 pub fn Archive::point_series(Self, Filter, Position, ReferenceTime, ReferenceTime, options? : SeriesOptions) -> Array[SeriesPoint] raise GribError
 pub fn Archive::regional_series(Self, Filter, Bounds, ReferenceTime, ReferenceTime, max_fields? : Int32, max_points? : Int32) -> Array[RegionalSeriesPoint] raise GribError

@@ -142,6 +142,15 @@ LargeMember 保存四字节编号和总数，缺测值为全 1。没有单个成
 ## 代码表
 
 运行 `python examples/generate_codes.py _build/v37.zip` 再执行 `moon fmt`。源归档与布局生成器共用 SHA-256，许可见 WMO-LICENSE.md。
-code_status、flag_status 和 Variable::code_status 查询 3310 条带数字的记录，含区间、缺测、本地使用、停用和试验标记。
-4.243 的开放本地段按 32768–65534 索引。4.225、4.230、4.233 引用外部表，未展开。未知项返回 None。
-查询结果供调用方判断，不能据此推断任意模板组合有效。未实现的投影、业务约束和外部表仍需独立验证。
+code_status、flag_status 和 Variable::code_status 查询 4878 条带数字的记录，含区间、缺测、本地使用、停用和试验标记。
+4.243 的开放本地段按 32768–65534 索引。4.225 读取 BUFR 020003，4.230、4.233 读取 C-14。未知项返回 None。
+查询结果供调用方判断，不能据此推断任意模板组合有效。代码查询不展开业务注释，主表版本为 37 时 validate 会检查保留代码及谱打包与网格的对应关系。
+
+
+## 0.2.0 复测
+
+代码生成目录还需 [CCT.zip](https://codeload.github.com/wmo-im/CCT/zip/86b4a855bd3ad779d2a64a2a6a9189351eebf89b) 和 [BUFR4.zip](https://codeload.github.com/wmo-im/BUFR4/zip/6a993796bf2661deb9cfe4da25435d5870566b20)。脚本按 SHA-256 校验两个 CSV。各自许可证随仓库提供。
+
+- python examples/verify_extra_grids.py 对照 3.2、3.3、3.42、3.43 拉伸，3.12 球面横轴墨卡托，3.13、3.23、3.33 基础投影，3.31 球面 Albers，3.90 正射，3.110 中心切点，3.120 径向，以及 3.150 两种排序。样例仅检查列出的参数组合。扩展域未单独裁切。3.90 有限高度路径尚缺实测。
+- 3.100 和 3.101 的 located_window 接收完整第 3 节和按扫描顺序排列的坐标，核对字节及点数。mesh_wbtest.mbt 检查跨经线、位图和错误绑定。未从三角剖分推导顶点，未联网查询 UUID。
+- python examples/verify_archive.py 按固定提交获取 [cfgrib 样本](https://github.com/ecmwf/cfgrib/tree/6614be6f651c4dd6fd22c7d80decdc2208a19ce0/tests/sample-data)，校验散列并跳过消息间零填充。7 文件、89 场、268001 点。比对扫描模式 0 的整窗、缺测和数值，未涵盖全部数据中心、坐标和打包方式。

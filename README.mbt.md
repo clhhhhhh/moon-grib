@@ -105,3 +105,9 @@ python -B examples/verify_encoded.py
 - 5.51 与 5.53 分别调用 `encode_spectral_complex` 和 `encode_bifourier`，可选参数 `double_subset=true` 仅提高未量化子集的精度，子集以外仍使用原来的量化位宽。
 
 这些接口对应 GitHub 源码。构建 JS 后用 `python examples/verify_precision.py`、`python examples/verify_spectral.py`、`python examples/verify_bifourier_jpeg.py` 复核。对照依赖版本见 CI。
+
+### 0.2.0 新增网格与使用边界
+
+常规 window 接口增加 3.2、3.3、3.42、3.43 拉伸网格，3.12、3.13、3.23、3.31、3.33 球面投影以及 3.90、3.110、3.120、3.150。3.90 仅支持无旋转球面，地球外像元不输出。3.110 假设切点在中心。3.120 按扫描模式 0、米制距离、半径 6371229 米和扇区中心取样。HEALPix 支持中心点扫描 0，返回单行扫描索引。
+
+3.100、3.101 使用 archive.located_window(index, section3, coordinates, bounds)。section3 为坐标来源的完整网格定义节，coordinates 是扫描顺序的 (纬度, 经度) 数组，调用方负责坐标来源。详见 [验证范围和复现命令](GRIB2-CONFORMANCE.md)。

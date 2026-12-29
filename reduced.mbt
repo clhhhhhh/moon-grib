@@ -32,9 +32,19 @@ fn Archive::visit_grid_window(
   let b = self.bytes
   let id = u16(b, at + 12)
   let width = byte_at(b, at + 10)
-  if id == 4 ||
+  let transformed = (id >= 1 && id <= 3) || (id >= 41 && id <= 43)
+  if id == 90 ||
+    id == 110 ||
+    id == 120 ||
+    id == 150 ||
+    id == 4 ||
     id == 5 ||
-    ((id == 1 || id == 41) && width == 0) ||
+    (transformed && width == 0) ||
+    id == 12 ||
+    id == 13 ||
+    id == 23 ||
+    id == 31 ||
+    id == 33 ||
     id == 20 ||
     id == 30 ||
     id == 140 ||
@@ -43,7 +53,7 @@ fn Archive::visit_grid_window(
       index, span, id, bounds, max_points, emit, validate_only,
     )
   }
-  let rotated = id == 1 || id == 41
+  let rotated = transformed
   if width == 0 || (!rotated && id != 0 && id != 40) {
     let field = self.decode(index)
     if !validate_only {
@@ -51,7 +61,7 @@ fn Archive::visit_grid_window(
     }
     return
   }
-  let header = if rotated { 84 } else { 72 }
+  let header = if id % 40 == 3 { 96 } else if rotated { 84 } else { 72 }
   if span.length < header {
     raise Invalid(at, "truncated reduced grid")
   }
@@ -140,11 +150,11 @@ fn Archive::visit_grid_window(
     0.0
   }
   let transform = if rotated {
-    Some(rotation(b, at + 72, 0.000001))
+    Some(angular_transform(b, at, id, 0.000001))
   } else {
     None
   }
-  let axis = if id == 40 || id == 41 {
+  let axis = if id >= 40 {
     let n = bounded_int(unsigned(b, at + 67, 4), at + 67)
     Some(
       select_gaussian_rows(n, rows, first, last, false, rows - 1, 0.000001, at),

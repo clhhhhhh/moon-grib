@@ -1,4 +1,4 @@
-// Generated from WMO v37 by examples/generate_codes.py. See WMO-LICENSE.md.
+// Generated from WMO v37 by examples/generate_codes.py. See WMO-, CCT- and BUFR4-LICENSE.md.
 
 ///|
 fn lookup_v37(key : String, code : Int32) -> CodeStatus? {
@@ -2502,6 +2502,81 @@ fn lookup_v37(key : String, code : Int32) -> CodeStatus? {
       }
       None
     }
+    "4.225" => {
+      if code == 118 {
+        return Some(Assigned)
+      }
+      if code == 119 {
+        return Some(Reserved)
+      }
+      if code == 149 {
+        return Some(Reserved)
+      }
+      if code == 159 {
+        return Some(Reserved)
+      }
+      if code == 169 {
+        return Some(Reserved)
+      }
+      if code == 179 {
+        return Some(Reserved)
+      }
+      if code == 188 {
+        return Some(Reserved)
+      }
+      if code == 511 {
+        return Some(MissingCode)
+      }
+      if code >= 197 && code <= 198 {
+        return Some(Reserved)
+      }
+      if code >= 110 && code <= 112 {
+        return Some(Assigned)
+      }
+      if code >= 508 && code <= 510 {
+        return Some(Assigned)
+      }
+      if code >= 106 && code <= 109 {
+        return Some(Reserved)
+      }
+      if code >= 136 && code <= 139 {
+        return Some(Reserved)
+      }
+      if code >= 113 && code <= 117 {
+        return Some(Reserved)
+      }
+      if code >= 180 && code <= 187 {
+        return Some(Assigned)
+      }
+      if code >= 189 && code <= 196 {
+        return Some(Assigned)
+      }
+      if code >= 140 && code <= 148 {
+        return Some(Assigned)
+      }
+      if code >= 150 && code <= 158 {
+        return Some(Assigned)
+      }
+      if code >= 160 && code <= 168 {
+        return Some(Assigned)
+      }
+      if code >= 170 && code <= 178 {
+        return Some(Assigned)
+      }
+      if code >= 120 && code <= 135 {
+        return Some(Assigned)
+      }
+      if code >= 199 && code <= 299 {
+        return Some(Assigned)
+      }
+      if code >= 0 && code <= 105 {
+        return Some(Assigned)
+      }
+      if code >= 300 && code <= 507 {
+        return Some(Reserved)
+      }
+      None
+    }
     "4.227" => {
       if code == 255 {
         return Some(MissingCode)
@@ -2525,6 +2600,222 @@ fn lookup_v37(key : String, code : Int32) -> CodeStatus? {
         return Some(Assigned)
       }
       if code >= 5 && code <= 254 {
+        return Some(Reserved)
+      }
+      None
+    }
+    "4.230" => {
+      if code == 30000 {
+        return Some(Assigned)
+      }
+      if code == 62019 {
+        return Some(Reserved)
+      }
+      if code == 62024 {
+        return Some(Reserved)
+      }
+      if code == 62027 {
+        return Some(Reserved)
+      }
+      if code == 65535 {
+        return Some(MissingCode)
+      }
+      if code >= 10500 && code <= 10501 {
+        return Some(Assigned)
+      }
+      if code >= 62025 && code <= 62026 {
+        return Some(Assigned)
+      }
+      if code >= 10000 && code <= 10002 {
+        return Some(Assigned)
+      }
+      if code >= 62298 && code <= 62300 {
+        return Some(Assigned)
+      }
+      if code >= 40000 && code <= 40003 {
+        return Some(Assigned)
+      }
+      if code >= 62020 && code <= 62023 {
+        return Some(Assigned)
+      }
+      if code >= 62200 && code <= 62205 {
+        return Some(Assigned)
+      }
+      if code >= 30001 && code <= 30009 {
+        return Some(Reserved)
+      }
+      if code >= 62400 && code <= 62411 {
+        return Some(Assigned)
+      }
+      if code >= 62100 && code <= 62115 {
+        return Some(Assigned)
+      }
+      if code >= 62000 && code <= 62018 {
+        return Some(Assigned)
+      }
+      if code >= 62028 && code <= 62046 {
+        return Some(Assigned)
+      }
+      if code >= 20001 && code <= 20022 {
+        return Some(Assigned)
+      }
+      if code >= 60000 && code <= 60037 {
+        return Some(Assigned)
+      }
+      if code >= 0 && code <= 46 {
+        return Some(Assigned)
+      }
+      if code >= 62047 && code <= 62099 {
+        return Some(Reserved)
+      }
+      if code >= 10004 && code <= 10072 {
+        return Some(Assigned)
+      }
+      if code >= 62116 && code <= 62199 {
+        return Some(Reserved)
+      }
+      if code >= 62206 && code <= 62297 {
+        return Some(Reserved)
+      }
+      if code >= 62301 && code <= 62399 {
+        return Some(Reserved)
+      }
+      if code >= 30010 && code <= 30370 {
+        return Some(Assigned)
+      }
+      if code >= 10073 && code <= 10499 {
+        return Some(Reserved)
+      }
+      if code >= 62412 && code <= 62999 {
+        return Some(Reserved)
+      }
+      if code >= 60038 && code <= 61999 {
+        return Some(Reserved)
+      }
+      if code >= 63000 && code <= 65534 {
+        return Some(LocalUse)
+      }
+      if code >= 10502 && code <= 20000 {
+        return Some(Reserved)
+      }
+      if code >= 30371 && code <= 39999 {
+        return Some(Reserved)
+      }
+      if code >= 47 && code <= 9999 {
+        return Some(Reserved)
+      }
+      if code >= 20023 && code <= 29999 {
+        return Some(Reserved)
+      }
+      if code >= 40004 && code <= 59999 {
+        return Some(Reserved)
+      }
+      None
+    }
+    "4.233" => {
+      if code == 30000 {
+        return Some(Assigned)
+      }
+      if code == 62019 {
+        return Some(Reserved)
+      }
+      if code == 62024 {
+        return Some(Reserved)
+      }
+      if code == 62027 {
+        return Some(Reserved)
+      }
+      if code == 65535 {
+        return Some(MissingCode)
+      }
+      if code >= 10500 && code <= 10501 {
+        return Some(Assigned)
+      }
+      if code >= 62025 && code <= 62026 {
+        return Some(Assigned)
+      }
+      if code >= 10000 && code <= 10002 {
+        return Some(Assigned)
+      }
+      if code >= 62298 && code <= 62300 {
+        return Some(Assigned)
+      }
+      if code >= 40000 && code <= 40003 {
+        return Some(Assigned)
+      }
+      if code >= 62020 && code <= 62023 {
+        return Some(Assigned)
+      }
+      if code >= 62200 && code <= 62205 {
+        return Some(Assigned)
+      }
+      if code >= 30001 && code <= 30009 {
+        return Some(Reserved)
+      }
+      if code >= 62400 && code <= 62411 {
+        return Some(Assigned)
+      }
+      if code >= 62100 && code <= 62115 {
+        return Some(Assigned)
+      }
+      if code >= 62000 && code <= 62018 {
+        return Some(Assigned)
+      }
+      if code >= 62028 && code <= 62046 {
+        return Some(Assigned)
+      }
+      if code >= 20001 && code <= 20022 {
+        return Some(Assigned)
+      }
+      if code >= 60000 && code <= 60037 {
+        return Some(Assigned)
+      }
+      if code >= 0 && code <= 46 {
+        return Some(Assigned)
+      }
+      if code >= 62047 && code <= 62099 {
+        return Some(Reserved)
+      }
+      if code >= 10004 && code <= 10072 {
+        return Some(Assigned)
+      }
+      if code >= 62116 && code <= 62199 {
+        return Some(Reserved)
+      }
+      if code >= 62206 && code <= 62297 {
+        return Some(Reserved)
+      }
+      if code >= 62301 && code <= 62399 {
+        return Some(Reserved)
+      }
+      if code >= 30010 && code <= 30370 {
+        return Some(Assigned)
+      }
+      if code >= 10073 && code <= 10499 {
+        return Some(Reserved)
+      }
+      if code >= 62412 && code <= 62999 {
+        return Some(Reserved)
+      }
+      if code >= 60038 && code <= 61999 {
+        return Some(Reserved)
+      }
+      if code >= 63000 && code <= 65534 {
+        return Some(LocalUse)
+      }
+      if code >= 10502 && code <= 20000 {
+        return Some(Reserved)
+      }
+      if code >= 30371 && code <= 39999 {
+        return Some(Reserved)
+      }
+      if code >= 47 && code <= 9999 {
+        return Some(Reserved)
+      }
+      if code >= 20023 && code <= 29999 {
+        return Some(Reserved)
+      }
+      if code >= 40004 && code <= 59999 {
         return Some(Reserved)
       }
       None

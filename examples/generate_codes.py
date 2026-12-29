@@ -22,6 +22,30 @@ def classify(row):
     return "Assigned"
 
 
+def external(tables, folder):
+    # Separate upstream commits. Validate CSV content independently of ZIP names.
+    for repo, file, digest in (
+        ("CCT", "C14.csv", "61157cd82730d17006b1d5a0f30cdd000eb4b5579ab4a3a2839cf0e3a9c7dd8e"),
+        ("BUFR4", "BUFRCREX_CodeFlag_en_20.csv", "62b5ee6400bb8c491eedae75578eea69869b6df0e177fdbf870af800292ccd30"),
+    ):
+        with zipfile.ZipFile(folder / (repo + ".zip")) as z:
+            name, = [n for n in z.namelist() if n.endswith("/" + file)]
+            if hashlib.sha256(z.read(name)).hexdigest() != digest:
+                raise ValueError(file)
+            for row in records(z, name):
+                if repo == "BUFR4" and row["FXY"] != "020003":
+                    continue
+                raw = row["CodeFigure"].strip()
+                if not raw:
+                    continue
+                lo, _, hi = raw.partition("-")
+                title = row.get("Meaning_en", row.get("EntryName_en"))
+                row["MeaningParameterDescription_en"] = title
+                status = "LocalUse" if "local level" in title.lower() else classify(row)
+                for key in (("4.225",) if repo == "BUFR4" else ("4.230", "4.233")):
+                    tables[key].append((int(lo), int(hi or lo), status))
+
+
 def generate(path):
     if hashlib.sha256(path.read_bytes()).hexdigest() != SHA:
         raise ValueError("unexpected WMO v37 archive digest")
@@ -47,7 +71,8 @@ def generate(path):
                     assert key == "4.243" and lo == "32768"
                     hi = "65534"
                 tables[key].append((int(lo), int(hi or lo), classify(row)))
-    lines = ["// Generated from WMO v37 by examples/generate_codes.py. See WMO-LICENSE.md.",
+    external(tables, path.parent)
+    lines = ["// Generated from WMO v37 by examples/generate_codes.py. See WMO-, CCT- and BUFR4-LICENSE.md.",
              "///|", "fn lookup_v37(key : String, code : Int32) -> CodeStatus? {",
              "  match key {"]
     for key, entries in sorted(tables.items()):

@@ -32,17 +32,18 @@ fn rotated_projection(
   id : Int32,
 ) -> Projection raise GribError {
   let at = span.offset
-  if span.length < 84 {
+  let variant = id % 40
+  if span.length < (if variant == 3 { 96 } else { 84 }) {
     raise Invalid(at, "truncated rotation")
   }
-  let axes = parse_angular_axes(b, span, id - 1)
+  let axes = parse_angular_axes(b, span, id - variant)
   let basic = unsigned(b, at + 38, 4)
   let unit = if basic == 0UL {
     0.000001
   } else {
     basic.to_double() / unsigned(b, at + 42, 4).to_double()
   }
-  let rotate = rotation(b, at + 72, unit)
+  let rotate = angular_transform(b, at, id, unit)
   let coordinates = (row, column) => {
     rotate(axes.latitude(row), axes.longitude(column))
   }
@@ -84,11 +85,20 @@ fn projected_grid(
   span : Span,
   id : Int32,
 ) -> Projection raise GribError {
-  if id == 1 || id == 41 {
+  if id == 90 || id == 110 || id == 120 {
+    return view_grid(b, span, id)
+  }
+  if id == 150 {
+    return healpix_grid(b, span)
+  }
+  if (id >= 1 && id <= 3) || (id >= 41 && id <= 43) {
     return rotated_projection(b, span, id)
   }
   let at = span.offset
+  let extended = id == 13 || id == 23 || id == 33
+  let id = if extended { id - 3 } else { id }
   let required = match id {
+    12 => 84
     4 => 48
     5 => 60
     10 => 72
@@ -96,7 +106,7 @@ fn projected_grid(
     20 => 65
     _ => 81
   }
-  if span.length < required {
+  if span.length < required + (if extended { 16 } else { 0 }) {
     raise Invalid(at, "truncated projection definition")
   }
   if byte_at(b, at + 5) != 0 || byte_at(b, at + 10) != 0 {
@@ -115,7 +125,7 @@ fn projected_grid(
       47
     } else if id == 140 {
       63
-    } else if id == 10 {
+    } else if id == 10 || id == 12 {
       59
     } else {
       64
@@ -175,6 +185,38 @@ fn projected_grid(
   }
   let lat = degrees(38)
   let lon = degrees(42)
+  if id == 12 {
+    let radius = projected_sphere(b, at)
+    let m = ieee_single(unsigned(b, at + 47, 4), at + 47)
+    if m <= 0.0 || lat.abs() > 90.0 || lon.abs() > 360.0 {
+      raise Invalid(at, "invalid transverse Mercator reference")
+    }
+    let x0 = (
+        signed_magnitude(b, at + 68, 4).to_double() -
+        signed_magnitude(b, at + 51, 4).to_double()
+      ) /
+      100.0
+    let y0 = (
+        signed_magnitude(b, at + 72, 4).to_double() -
+        signed_magnitude(b, at + 55, 4).to_double()
+      ) /
+      100.0
+    let dx = unsigned(b, at + 60, 4).to_double() *
+      (if (scan & 128) == 0 { 0.01 } else { -0.01 })
+    let dy = unsigned(b, at + 64, 4).to_double() *
+      (if (scan & 64) == 0 { -0.01 } else { 0.01 })
+    let coordinates = (r : Int32, c : Int32) => {
+      let x = (x0 + c.to_double() * dx) / (radius * m)
+      let y = lat * RAD + (y0 + r.to_double() * dy) / (radius * m)
+      let sh = (@math.exp(x) - @math.exp(-x)) / 2.0
+      let cy = @math.cos(y)
+      (
+        @math.atan2(@math.sin(y), (sh * sh + cy * cy).sqrt()) / RAD,
+        normalize_longitude(lon + @math.atan2(sh, cy) / RAD),
+      )
+    }
+    return { axes, coordinates, }
+  }
   let standard = degrees(if id == 140 { 46 } else { 47 })
   if lat.abs() > 90.0 || lon.abs() > 360.0 || standard.abs() > 90.0 {
     raise Invalid(at + 38, "projection angles out of range")
@@ -257,6 +299,28 @@ fn projected_grid(
   }
   let sign = if (flag & 128) == 0 { 1.0 } else { -1.0 }
   let delta = normalize_longitude(lon - orientation) * RAD
+  if id == 31 {
+    let s1 = @math.sin(degrees(65) * RAD)
+    let s2 = @math.sin(degrees(69) * RAD)
+    let n = (s1 + s2) / 2.0
+    let k = 1.0 + s1 * s2
+    if n.abs() < 1.0e-12 || degrees(65).abs() > 90.0 || degrees(69).abs() > 90.0 {
+      raise Invalid(at, "invalid Albers parallels")
+    }
+    let rho = radius * (k - 2.0 * n * @math.sin(lat * RAD)).sqrt() / n
+    let x0 = rho * @math.sin(n * delta)
+    let y0 = rho * @math.cos(n * delta)
+    let coordinates = (r : Int32, c : Int32) => {
+      let x = (x0 + c.to_double() * dx) * n / radius
+      let y = (y0 - r.to_double() * dy) * n / radius
+      let s = (k - x * x - y * y) / (2.0 * n)
+      (
+        @math.atan2(s, (1.0 - s * s).sqrt()) / RAD,
+        normalize_longitude(orientation + @math.atan2(x, y) / (n * RAD)),
+      )
+    }
+    return { axes, coordinates, }
+  }
   let t = (a : Double) => @math.tan(PI / 4.0 - a * RAD / 2.0)
   let (cone, scale) = if id == 20 {
     (1.0, radius * (1.0 + @math.sin(standard.abs() * RAD)))
@@ -353,4 +417,46 @@ fn inside_projected(
     longitude
   }
   check <= east + 1.0e-9
+}
+
+///|
+/// Invert WMO 3.2 stretching along the pole vector in model space,
+/// then undo the optional rotation (3.3/3.43).
+fn angular_transform(
+  b : Bytes,
+  at : Int32,
+  id : Int32,
+  unit : Double,
+) -> ((Double, Double) -> (Double, Double)) raise GribError {
+  let variant = id % 40
+  if variant == 1 {
+    return rotation(b, at + 72, unit)
+  }
+  let pos = at + (if variant == 3 { 84 } else { 72 })
+  let phi = signed_magnitude(b, pos, 4).to_double() * unit
+  let lam = signed_magnitude(b, pos + 4, 4).to_double() * unit
+  let raw = unsigned(b, pos + 8, 4)
+  if phi.abs() > 90.0 || lam.abs() > 360.0 || raw == 0UL || raw == 4294967295UL {
+    raise Invalid(pos, "invalid stretching pole or factor")
+  }
+  let c = raw.to_double() / 1000000.0
+  let px = @math.cos(phi * RAD) * @math.cos(lam * RAD)
+  let py = @math.cos(phi * RAD) * @math.sin(lam * RAD)
+  let pz = @math.sin(phi * RAD)
+  let apply : (Double, Double) -> (Double, Double) = if variant == 3 {
+    rotation(b, at + 72, unit)
+  } else {
+    (x, y) => (x, normalize_longitude(y))
+  }
+  (lat, lon) => {
+    let x = @math.cos(lat * RAD) * @math.cos(lon * RAD)
+    let y = @math.cos(lat * RAD) * @math.sin(lon * RAD)
+    let z = @math.sin(lat * RAD)
+    let dot = px * x + py * y + pz * z
+    let shift = (c - 1.0) * (c + 1.0 + (c - 1.0) * dot)
+    let a = 2.0 * c * x + shift * px
+    let d = 2.0 * c * y + shift * py
+    let e = 2.0 * c * z + shift * pz
+    apply(@math.atan2(e, (a * a + d * d).sqrt()) / RAD, @math.atan2(d, a) / RAD)
+  }
 }
