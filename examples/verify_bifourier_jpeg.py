@@ -69,6 +69,20 @@ def bifourier(path):
             struct.pack_into(">I", rectangle, 19, 2)
             encoded = subprocess.check_output(["node", str(ENCODER), "--bifourier"], input=rectangle)
             compare(path, encoded, (np.arange(48)-24)/4)
+            # ecCodes 2.50.1 may abort on 5.53 binary64. Check the prefix
+            # byte-for-byte, then verify all decoded values against the input.
+            wide = subprocess.check_output(["node", ENCODER, "--bifourier64"], input=rectangle)
+            values = (np.arange(48)-24)/4
+            raw = [v for i, v in enumerate(values)
+                   if (i//4)%4 == 0 or i//16 == 0 or ((i//4)%4 == 1 and i//16 == 1)]
+            start5 = section(wide, 5)
+            assert wide[start5+34] == 2
+            assert int.from_bytes(wide[start5+30:start5+34], "big") == len(raw)
+            start7 = section(wide, 7)+5
+            assert wide[start7:start7+8*len(raw)] == np.array(raw, dtype=">f8").tobytes()
+            path.write_bytes(wide)
+            rows = csv.DictReader(io.StringIO(invoke("spectral", path, 0)))
+            np.testing.assert_allclose([float(row["coefficient"]) for row in rows], values, atol=1e-10)
             # Ask ecCodes to choose scaling and repack different data.
             gid = ec.codes_new_from_message(encoded)
             try:
@@ -112,7 +126,7 @@ def bifourier(path):
         damaged = message.copy()
         damaged[start+offset] = 255
         reject(path, damaged)
-    print("5.53: ecCodes repack, six comparisons, six IEEE64 vectors, one output, four invalid cases")
+    print("5.53: ecCodes repack, six comparisons, six IEEE64 vectors, two output precisions, four invalid cases")
 
 
 def jpeg(path):

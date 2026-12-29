@@ -46,6 +46,8 @@ pub struct RangeField {
   priv source : ByteSource
   grid : Grid
   priv packing : Packing
+  priv levels : LevelDefinition?
+  priv payload_size : Int32
   priv ieee_width : Int32
   priv bitmap : Bitmap?
   priv bitmap_bytes : Bytes
@@ -82,7 +84,30 @@ pub fn open_range_field(
   }
   let template = u16(representation, 9)
   let span = { offset: 0, length: representation.length(), }
+  let levels = if template == 200 {
+    if field.representation.length > 131087 {
+      raise Invalid(field.representation.offset, "oversized level table")
+    }
+    let b = source.read_exact(
+      field.representation.offset,
+      field.representation.length,
+    )
+    Some(level_definition(b, 0, b.length(), field.data.length - 5))
+  } else {
+    None
+  }
   let (packing, ieee_width) = match template {
+    200 =>
+      (
+        ieee_packing(
+          0,
+          bounded_int(
+            unsigned(representation, 5, 4),
+            field.representation.offset + 5,
+          ),
+        ),
+        0,
+      )
     0 => (parse_packing_definition(representation, span, field.data.length), 0)
     4 => {
       let (width, count) = ieee_precision(
@@ -95,7 +120,7 @@ pub fn open_range_field(
     _ =>
       raise Unsupported(
         field.representation.offset + 9,
-        "range reads support simple and IEEE packing",
+        "range reads support simple, IEEE and level packing",
       )
   }
   let flag = byte_at(source.read_exact(field.bitmap.offset + 5, 1), 0)
@@ -131,6 +156,8 @@ pub fn open_range_field(
     ieee_width,
     bitmap,
     bitmap_bytes,
+    levels,
+    payload_size: field.data.length - 5,
     payload: field.data.offset + 5,
   }
 }
@@ -236,6 +263,59 @@ pub fn RangeField::window(
     return self.read_rows(rows, columns, options)
   }
   let selected = range_samples(self, bounds, options.max_points)
+  if self.levels is Some(def) {
+    let reader : LevelReader = {
+      source: Some(self.source),
+      bytes: b"",
+      base: 0,
+      start: self.payload,
+      length: self.payload_size,
+      chunk: options.max_read,
+      reads: 0,
+      loaded: 0L,
+    }
+    let order : Array[Int32] = []
+    for i, sample in selected {
+      if sample.ordinal is Some(_) {
+        order.push(i)
+      }
+    }
+    order.sort_by((a, b) => {
+      selected[a].ordinal.unwrap().compare(selected[b].ordinal.unwrap())
+    })
+    let values : Array[Double?] = Array::make(selected.length(), None)
+    let mut pos = 0
+    let mut decoded = 0
+    if !order.is_empty() {
+      let needed = selected[order[order.length() - 1]].ordinal.unwrap() + 1
+      visit_levels(def, reader, self.packing.count, needed, (stop, code) => {
+        while pos < order.length() &&
+              selected[order[pos]].ordinal.unwrap() < stop {
+          if code != 0 {
+            values[order[pos]] = Some(def.table[code - 1])
+            decoded += 1
+          }
+          pos += 1
+        }
+      })
+    }
+    let samples : Array[Sample] = Array::makei(selected.length(), i => {
+      let s = selected[i]
+      {
+        row: s.row,
+        column: s.column,
+        latitude: self.grid.latitude(s.row),
+        longitude: self.grid.longitude(s.column),
+        value: values[i],
+      }
+    })
+    return {
+      samples,
+      payload_reads: reader.reads,
+      payload_bytes: reader.loaded,
+      decoded_values: decoded,
+    }
+  }
   let requests = packed_requests(selected, self.packing.width)
   let batches = plan_reads(requests, options)
   let values : Array[Double?] = Array::make(selected.length(), None)

@@ -49,6 +49,7 @@ def main():
         expected = [1.5] * 300 + [missing] * 2 + [4.0] * 274
         assert reference == expected
         args = ("window", path, 0, 100, 37.7, 102.3, 40)
+        assert invoke("range-window", *args[1:]) == invoke(*args)
         rows = list(csv.DictReader(io.StringIO(invoke(*args))))
         assert [float(row["value"]) if row["value"] else missing for row in rows] == expected
         assert [i for i, row in enumerate(rows) if not row["value"]] == [300, 301]
@@ -58,6 +59,9 @@ def main():
             result = subprocess.run(["node", str(CLI), *map(str, args)], capture_output=True, text=True)
             assert result.returncode != 0
             assert "level" in result.stderr
+            ranged = subprocess.run(["node", str(CLI), "range-window", *map(str, args[1:])],
+                                    capture_output=True, text=True)
+            assert ranged.returncode == 2 and not ranged.stdout
     print("GRIB2 5.200: 576 points, 2 missing, 3 malformed payloads rejected")
 
 

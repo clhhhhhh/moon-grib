@@ -34,8 +34,7 @@ fn Archive::visit_grid_window(
   let width = byte_at(b, at + 10)
   if id == 4 ||
     id == 5 ||
-    id == 1 ||
-    id == 41 ||
+    ((id == 1 || id == 41) && width == 0) ||
     id == 20 ||
     id == 30 ||
     id == 140 ||
@@ -44,14 +43,16 @@ fn Archive::visit_grid_window(
       index, span, id, bounds, max_points, emit, validate_only,
     )
   }
-  if width == 0 || (id != 0 && id != 40) {
+  let rotated = id == 1 || id == 41
+  if width == 0 || (!rotated && id != 0 && id != 40) {
     let field = self.decode(index)
     if !validate_only {
       field.visit_window(bounds, emit, max_points~)
     }
     return
   }
-  if span.length < 72 {
+  let header = if rotated { 84 } else { 72 }
+  if span.length < header {
     raise Invalid(at, "truncated reduced grid")
   }
   if byte_at(b, at + 5) != 0 ||
@@ -64,7 +65,7 @@ fn Archive::visit_grid_window(
   }
   let rows = bounded_int(unsigned(b, at + 34, 4), at + 34)
   if rows == 0 ||
-    rows.to_int64() * width.to_int64() != (span.length - 72).to_int64() {
+    rows.to_int64() * width.to_int64() != (span.length - header).to_int64() {
     raise Invalid(at, "row length list disagrees with Nj")
   }
   let first = signed_magnitude(b, at + 46, 4).to_double() / 1000000.0
@@ -75,7 +76,7 @@ fn Archive::visit_grid_window(
   let mut total = 0
   let mut widest = 0
   for row in 0..<rows {
-    let pos = at + 72 + row * width
+    let pos = at + header + row * width
     let n = bounded_int(unsigned(b, pos, width), pos)
     if n > points - total {
       raise Invalid(pos, "row lengths exceed the declared point count")
@@ -103,7 +104,12 @@ fn Archive::visit_grid_window(
   } else {
     0.0
   }
-  let axis = if id == 40 {
+  let transform = if rotated {
+    Some(rotation(b, at + 72, 0.000001))
+  } else {
+    None
+  }
+  let axis = if id == 40 || id == 41 {
     let n = bounded_int(unsigned(b, at + 67, 4), at + 67)
     Some(
       select_gaussian_rows(n, rows, first, last, false, rows - 1, 0.000001, at),
@@ -125,12 +131,36 @@ fn Archive::visit_grid_window(
   let mut remaining = max_points
   let mut offset = 0
   for row in 0..<rows {
-    let columns = unsigned(b, at + 72 + row * width, width).to_int()
+    let columns = unsigned(b, at + header + row * width, width).to_int()
     let latitude = match axis {
       Some(a) => a[row]
       None => first + step * row.to_double()
     }
-    if columns > 0 && latitude >= bounds.south && latitude <= bounds.north {
+    // Geographic latitude varies along a rotated row. Filter only after
+    // inversion and keep the PL-based offset even for wholly excluded rows.
+    if transform is Some(rotate) {
+      for column in 0..<columns {
+        let (lat, lon) = rotate(
+          latitude,
+          normalize_longitude(360.0 * column.to_double() / columns.to_double()),
+        )
+        if inside_projected(bounds, lat, lon) {
+          if remaining == 0 {
+            raise Unsupported(at, "window exceeds point limit")
+          }
+          remaining -= 1
+          emit({
+            row,
+            column,
+            latitude: lat,
+            longitude: lon,
+            value: values.read_value(offset + column, cursor),
+          })
+        }
+      }
+    } else if columns > 0 &&
+      latitude >= bounds.south &&
+      latitude <= bounds.north {
       let line : Grid = {
         columns,
         rows: 1,

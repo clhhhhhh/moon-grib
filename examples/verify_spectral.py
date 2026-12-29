@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import struct
 from pathlib import Path
 import subprocess
 import tempfile
@@ -48,16 +49,37 @@ def verify_complex(path):
         result = subprocess.run(["node", str(CLI), "verify", str(path)], capture_output=True)
         assert result.returncode == 2 and json.loads(result.stdout)["status"] != "ready"
 
-    message = subprocess.check_output(["node", str(ENCODER), "--complex-spectral"])
-    gid = eccodes.codes_new_from_message(message)
-    try:
-        assert eccodes.codes_get(gid, "dataRepresentationTemplateNumber") == 51
-        np.testing.assert_allclose(eccodes.codes_get_values(gid),
-                                   [42.125, 0, -1.5, 0, 3.5, 0, 1.25, 0.5, -4, 2, 6, -1.5],
-                                   rtol=1e-12, atol=1e-12)
-    finally:
-        eccodes.codes_release(gid)
-    print(f"GRIB2 5.51: 3 x {size} coefficients read, 12 written, 4 invalid inputs rejected")
+    for precision, command in [(1, "--complex-spectral"), (2, "--complex-spectral64")]:
+        message = subprocess.check_output(["node", str(ENCODER), command])
+        if precision == 2:
+            # ecCodes can assert on small binary64 subsets. Independently
+            # verify the complete plain triangle and the decoded outer ring.
+            pos = 16
+            while pos < len(message) - 4:
+                length, kind = struct.unpack_from(">IB", message, pos)
+                assert length >= 5
+                sections[kind] = pos
+                pos += length
+            assert pos == len(message) - 4
+            assert message[sections[5]+34] == 2
+            start = sections[7]+5
+            assert message[start:start+48] == struct.pack(">6d", 42.125, 0, -1.5, 0, 1.25, 0.5)
+            path.write_bytes(message)
+            rows = csv.DictReader(io.StringIO(invoke("spectral", path, 0)))
+            np.testing.assert_allclose([float(row["coefficient"]) for row in rows],
+                [42.125, 0, -1.5, 0, 3.5, 0, 1.25, 0.5, -4, 2, 6, -1.5],
+                rtol=1e-12, atol=1e-12)
+            continue
+        gid = eccodes.codes_new_from_message(message)
+        try:
+            assert eccodes.codes_get(gid, "dataRepresentationTemplateNumber") == 51
+            assert eccodes.codes_get(gid, "unpackedSubsetPrecision") == precision
+            np.testing.assert_allclose(eccodes.codes_get_values(gid),
+                                       [42.125, 0, -1.5, 0, 3.5, 0, 1.25, 0.5, -4, 2, 6, -1.5],
+                                       rtol=1e-12, atol=1e-12)
+        finally:
+            eccodes.codes_release(gid)
+    print(f"GRIB2 5.51: 3 x {size} coefficients read, 2 x 12 written, 4 invalid inputs rejected")
 
 
 def main():

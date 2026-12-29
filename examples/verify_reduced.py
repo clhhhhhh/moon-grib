@@ -3,6 +3,8 @@ import csv
 import io
 from pathlib import Path
 import subprocess
+import struct
+from pyproj import Transformer
 import tempfile
 
 import eccodes as ec
@@ -11,7 +13,7 @@ import numpy as np
 from verify_scan import CLI
 
 
-def check(path, sample):
+def check(path, sample, rotated=False):
     h = ec.codes_grib_new_from_samples(sample)
     try:
         size = ec.codes_get(h, "numberOfDataPoints")
@@ -29,6 +31,20 @@ def check(path, sample):
         expected = ec.codes_get_values(h)
     finally:
         ec.codes_release(h)
+    if rotated:
+        # Keep the original PL, bitmap and coded values. The rotation goes
+        # immediately before the first PL entry in 3.1 and 3.41.
+        msg = bytearray(message)
+        msg[at+13] += 1
+        msg[at+72:at+72] = struct.pack(">IIf", 0x80000000 | 37000000, 165000000, 0)
+        struct.pack_into(">I", msg, at, int.from_bytes(msg[at:at+4], "big")+12)
+        struct.pack_into(">Q", msg, 8, len(msg))
+        message = bytes(msg)
+        inverse = Transformer.from_pipeline(
+            "+proj=pipeline +step +proj=unitconvert +xy_in=deg +xy_out=rad "
+            "+step +inv +proj=ob_tran +o_proj=longlat +o_lon_p=0 +o_lat_p=37 +lon_0=165 "
+            "+step +proj=unitconvert +xy_in=rad +xy_out=deg")
+        lon, lat = inverse.transform(lon, lat)
     path.write_bytes(message)
     subprocess.run(["node", CLI, "verify", path], check=True, capture_output=True)
     starts = np.cumsum(pl) - pl
@@ -47,16 +63,17 @@ def check(path, sample):
             assert abs(delta) < 1e-6, (record, lon[i])
             assert (float(record["value"]) if record["value"] else 9999) == expected[i]
         checked += len(indices)
-    for pos, value in [(72, 255), (71, 32), (11, 0)]:
+    for pos, value in [(84 if rotated else 72, 255), (71, 32), (11, 0)]:
         broken = bytearray(message)
         broken[at + pos] = value
         path.write_bytes(broken)
         proc = subprocess.run(["node", CLI, "window", path, "0", "-1", "-1", "1", "1"], capture_output=True)
         assert proc.returncode == 2 and not proc.stdout, proc.stderr
-    print(f"{sample}: {checked} selected points, three malformed or unsupported grids rejected")
+    print(f"{sample} rotated={rotated}: {checked} selected points, three malformed or unsupported grids rejected")
 
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         for sample in ("reduced_gg_pl_32_grib2", "reduced_ll_sfc_grib2"):
             check(Path(directory) / "reduced.grib2", sample)
+            check(Path(directory) / "reduced.grib2", sample, rotated=True)

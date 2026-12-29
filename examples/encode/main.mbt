@@ -33,7 +33,32 @@ fn main raise {
     level_kind: 103,
     level_value: Some(2),
   }
-  if @env.args()[2:] is ["--bifourier"] {
+  if @env.args()[2:] is ["--precision"] {
+    write_stdout(
+      @grib.encode_ieee32(grid, product, [
+        Some(-2.25),
+        None,
+        Some(0.1),
+        Some(0.0),
+        Some(12.75),
+        Some(1.0e-40),
+      ]),
+    )
+    for width in 2..<33 {
+      write_stdout(
+        @grib.encode_level_runs_bits(
+          grid,
+          product,
+          1,
+          [15U, 40U],
+          [Some(1), Some(1), None, Some(2), Some(2), Some(2)],
+          width,
+        ),
+      )
+    }
+    return
+  }
+  if @env.args()[2:] is ["--bifourier"] || @env.args()[2:] is ["--bifourier64"] {
     let section = read_grid()
     let values = Array::makei(48, i => (i - 24).to_double() / 4.0)
     write_stdout(
@@ -42,6 +67,7 @@ fn main raise {
         product,
         { n: 1, m: 1, shape: 77, unpack_axes: true, laplacian_micro: 1000000, },
         values,
+        double_subset=@env.args()[2:] is ["--bifourier64"],
       ),
     )
     return
@@ -103,7 +129,8 @@ fn main raise {
     }
     return
   }
-  if @env.args()[2:] is ["--complex-spectral"] {
+  if @env.args()[2:] is ["--complex-spectral"] ||
+    @env.args()[2:] is ["--complex-spectral64"] {
     write_stdout(
       @grib.encode_spectral_complex(
         2,
@@ -111,6 +138,7 @@ fn main raise {
         product,
         [42.125, 0.0, -1.5, 0.0, 3.5, 0.0, 1.25, 0.5, -4.0, 2.0, 6.0, -1.5],
         laplacian_micro=1000000,
+        double_subset=@env.args()[2:] is ["--complex-spectral64"],
       ),
     )
     return

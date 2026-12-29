@@ -289,13 +289,14 @@ fn BinaryWriter::triangular_grid(
 
 ///|
 /// Write a triangular 5.51 spectrum in alternating real/imaginary order.
-/// The inner triangle is IEEE32. The remaining degrees are quantized to
+/// The inner triangle defaults to IEEE32. The remaining degrees are quantized to
 /// width bits after applying the optional Laplacian exponent in millionths.
 pub fn encode_spectral_complex(
   truncation : Int32,
   subset : Int32,
   product : ProductSpec,
   coefficients : Array[Double],
+  double_subset~ : Bool = false,
   width~ : Int32 = 16,
   laplacian_micro~ : Int32 = 0,
 ) -> Bytes raise GribError {
@@ -344,11 +345,15 @@ pub fn encode_spectral_complex(
           raise Invalid(index, "invalid spherical harmonic component")
         }
         if n <= subset {
-          let single = Float::from_double(value)
-          if single.is_inf() {
-            raise Invalid(index, "subset value exceeds IEEE32")
+          if double_subset {
+            prefix.integer(value.reinterpret_as_uint64(), 8)
+          } else {
+            let single = Float::from_double(value)
+            if single.is_inf() {
+              raise Invalid(index, "subset value exceeds IEEE32")
+            }
+            prefix.integer(single.reinterpret_as_uint().to_uint64(), 4)
           }
-          prefix.integer(single.reinterpret_as_uint().to_uint64(), 4)
         } else {
           let sample = value * factors[n]
           if sample.is_inf() {
@@ -385,7 +390,7 @@ pub fn encode_spectral_complex(
     writer.integer(subset.to_uint64(), 2)
   }
   writer.integer(subset_count.to_uint64(), 4)
-  writer.octet(1)
+  writer.octet(if double_subset { 2 } else { 1 })
   writer.section(6, 6)
   writer.octet(255)
   writer.section(7, length)

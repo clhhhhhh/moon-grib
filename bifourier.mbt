@@ -198,6 +198,7 @@ pub fn encode_bifourier(
   product : ProductSpec,
   subset : FourierSubset,
   values : Array[Double],
+  double_subset~ : Bool = false,
   width~ : Int32 = 16,
 ) -> Bytes raise GribError {
   validate_product(product)
@@ -223,11 +224,15 @@ pub fn encode_bifourier(
           raise Invalid(index, "invalid bi-Fourier coefficient")
         }
         if x <= row.plain {
-          let single = Float::from_double(value)
-          if single.is_inf() {
-            raise Invalid(index, "subset exceeds IEEE32")
+          if double_subset {
+            prefix.integer(value.reinterpret_as_uint64(), 8)
+          } else {
+            let single = Float::from_double(value)
+            if single.is_inf() {
+              raise Invalid(index, "subset exceeds IEEE32")
+            }
+            prefix.integer(single.reinterpret_as_uint().to_uint64(), 4)
           }
-          prefix.integer(single.reinterpret_as_uint().to_uint64(), 4)
         } else {
           scaled.push(value)
           if value < lo {
@@ -242,7 +247,7 @@ pub fn encode_bifourier(
     }
   }
   let (base, exp, step) = spectral_scale(lo, hi, width)
-  let size = 5 + plain * 4 + (scaled.length() * width + 7) / 8
+  let size = 5 + prefix.bytes.length() + (scaled.length() * width + 7) / 8
   let w : BinaryWriter = { bytes: [], }
   w.start_message(
     product,
@@ -263,7 +268,7 @@ pub fn encode_bifourier(
   w.integer(subset.n.to_uint64(), 2)
   w.integer(subset.m.to_uint64(), 2)
   w.integer(plain.to_uint64(), 4)
-  w.octet(1)
+  w.octet(if double_subset { 2 } else { 1 })
   w.section(6, 6)
   w.octet(255)
   w.section(7, size)

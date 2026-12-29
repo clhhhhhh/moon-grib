@@ -32,7 +32,7 @@ pub struct ScanValues {
   priv packing : Packing
   priv grouped : GroupedPacking?
   priv difference : DifferenceIndex?
-  priv level_runs : Array[LevelRun]?
+  priv level_runs : LevelIndex?
   priv compressed_values : FixedArray[UInt32]?
   priv ieee_width : Int32
   payload : Int32

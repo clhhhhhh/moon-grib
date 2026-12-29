@@ -422,15 +422,35 @@ pub fn encode_ieee(
   product : ProductSpec,
   values : Array[Double?],
 ) -> Bytes raise GribError {
+  encode_floating(grid, product, values, 8)
+}
+
+///|
+/// Write template 5.4 with binary32 rounding and an explicit missing bitmap.
+pub fn encode_ieee32(
+  grid : RegularGridSpec,
+  product : ProductSpec,
+  values : Array[Double?],
+) -> Bytes raise GribError {
+  encode_floating(grid, product, values, 4)
+}
+
+///|
+fn encode_floating(
+  grid : RegularGridSpec,
+  product : ProductSpec,
+  values : Array[Double?],
+  width : Int32,
+) -> Bytes raise GribError {
   validate_grid_spec(grid, values.length())
   validate_product(product)
   let bitmap = build_presence(values)
-  let data_length = 5 + bitmap.present * 8
+  let data_length = 5 + bitmap.present * width
   let writer = message_writer(grid, product, bitmap, 12, data_length)
   writer.section(5, 12)
   writer.integer(bitmap.present.to_uint64(), 4)
   writer.integer(4UL, 2)
-  writer.octet(2)
+  writer.octet(if width == 4 { 1 } else { 2 })
   writer.presence(bitmap)
   writer.section(7, data_length)
   for i, candidate in values {
@@ -438,7 +458,15 @@ pub fn encode_ieee(
       if value.is_nan() || value.is_inf() {
         raise Invalid(i, "cannot encode a nonfinite value")
       }
-      writer.integer(value.reinterpret_as_uint64(), 8)
+      if width == 4 {
+        let single = Float::from_double(value)
+        if single.is_inf() {
+          raise Invalid(i, "value exceeds IEEE32 range")
+        }
+        writer.integer(single.reinterpret_as_uint().to_uint64(), 4)
+      } else {
+        writer.integer(value.reinterpret_as_uint64(), 8)
+      }
     }
   }
   writer.literal(b"7777")

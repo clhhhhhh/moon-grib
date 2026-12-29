@@ -41,6 +41,7 @@ jobs:
       - run: python examples/verify_bifourier_jpeg.py
       - run: python examples/verify_level_runs.py
       - run: python examples/verify_encoded.py
+      - run: python examples/verify_precision.py
       - run: python -B examples/demo.py forecast-demo
       - run: python -B examples/compare_range_versions.py --runs 1
       - run: moon info

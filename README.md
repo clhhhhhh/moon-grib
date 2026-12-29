@@ -40,16 +40,16 @@ moon run cmd/main --target js -- raster examples/forecast.grib2 0 100 39 102 40 
 | 文件和消息 | `open_archive` 从内存打开，`open_indexed` 按需读取。支持连续消息、消息内多字段、可选本地节和先前位图引用 |
 | 地理窗口 | 规则经纬网格 3.0、规则高斯网格 3.40，支持正反方向、行列优先、交替扫描和缺测位图。规则经纬网可从无歧义的端点推算缺失步长 |
 | 投影窗口 | `Archive::window`、`window` 和 `verify` 支持可变分辨率经纬网 3.4、按 WMO 第 37 版排列的旋转可变网格 3.5、矩形旋转经纬网 3.1、旋转高斯网 3.41、球面墨卡托 3.10、极射赤面 3.20、兰伯特正形圆锥 3.30、球面兰伯特方位等积 3.140。逐点反投影筛选，耗时随全图点数增长 |
-| 缩减网格 | `Archive::window` 和 CLI `window` 支持从零度经线起、扫描模式为 0 的全经度缩减经纬网和高斯网。按各行实际点数定位，行号包含空行。矩形插值、统计和范围读取仍限规则网格 |
+| 缩减网格 | `Archive::window` 和 CLI `window` 支持从零度经线起、扫描模式为 0 的全经度缩减经纬网和高斯网（3.0、3.40），以及旋转后的 3.1、3.41。旋转网格需要逐点反变换后再筛选。按各行实际点数定位，行号包含空行。矩形插值、统计和范围读取仍限规则网格 |
 | 扫描顺序 | `scan-values FILE FIELD` 在不依赖经纬度投影的情况下读取格点值和缺测位置。已对照旋转、极射赤面和缩减高斯等样例，输出索引从 0 开始 |
 | 模板字段 | `scalars FILE FIELD SECTION` 输出第 3、4、5 节固定字段的起始字节、宽度和无符号原始值。位置从 1 开始。`set-scalar FILE FIELD SECTION OCTET RAW` 输出修改后的整条消息，调用方须确保语义和共享节一致 |
 | 内存读取 | 简单打包 5.0、通用组拆分 5.2、一阶及二阶空间差分 5.3、单精度或双精度 IEEE 5.4、JPEG 2000 5.40、PNG 5.41、无符号 CCSDS 5.42，以及带代表值的游程打包 5.200 |
-| 读取文件范围 | `range-window` 按需读取 5.0 和 5.4 的偏移区间，`range-inventory` 仅读取消息结构和元数据 |
+| 读取文件范围 | `range-window` 按需读取 5.0 和 5.4 的偏移区间，或对 5.200 从头分块扫描至最后一个请求的游程，`range-inventory` 仅读取消息结构和元数据 |
 | 查询和比较 | `point`、`stats`、`estimate`、`profile`、`compare`。支持最近邻、双线性插值和缺测策略 |
 | 时间轴 | 支持瞬时产品的有效时刻、点位和区域时间序列。`interval FILE all` 逐字段输出统计区间，已与 ecCodes 核对 79 个含统计区间的业务产品模板 |
 | 谱系数 | `spectral FILE FIELD` 读取 3.50 搭配 5.50 或三角截断 5.51 的球谐系数。用 `encode_spectral_simple` 和 `encode_spectral_complex` 写出三角截断谱场 |
 | 分组编码 | `encode_grouped` 用于规则经纬网格，`order=0` 写出 5.2，`order=1` 或 `order=2` 写出 5.3。缺测位置使用位图 |
-| 导出和编码 | 窗口 CSV、JSON Lines、ASCII Grid、PGM。MoonBit API 可编码规则经纬网格的简单整数打包、IEEE64、JPEG 2000、PNG、无符号 CCSDS 或 8 位代表值游程 |
+| 导出和编码 | 窗口 CSV、JSON Lines、ASCII Grid、PGM。MoonBit API 可编码规则经纬网格的简单整数打包、IEEE32/64、JPEG 2000、PNG、无符号 CCSDS 或可选位宽的代表值游程 |
 
 库入口 `open_indexed` 接受 `ByteSource` 回调，可以从本地文件或其他支持定位偏移的数据源读取。范围查询合并相邻字节段，位图存在时先构建缺测值索引。空间差分采用预处理与检查点恢复。PNG 在内存中解压整个数据段，最多接受 1000 万个已打包值。CLI 支持的具体命令可直接运行 `moon run cmd/main --target js` 查看。
 
@@ -97,3 +97,11 @@ python -B examples/verify_encoded.py
 ### 读取 ecCodes 尾置旋转参数的 3.5 网格
 
 当前源码的 `open_archive(bytes, eccodes_grid5=true)` 可用于旋转参数位于经纬度数组之后的 3.5 文件。命令行使用 `node _build/js/debug/build/cmd/main/main.js window-eccodes input.grib2 0 -180 -90 180 90`。标准 WMO 排列仍使用 `window`。两种布局长度相同，选错可能产生看似合理的错误坐标。该选项作用于整个归档中的 3.5 网格，其他模板不变。
+
+### 选择输出精度
+
+- 规则网格 5.4 用 `encode_ieee32` 写单精度，`encode_ieee` 仍写双精度。前者会舍入，转换后溢出的值返回错误，缺测值通过位图保留。
+- 5.200 用 `encode_level_runs_bits` 的最后一个参数指定每个码字的位数。非空代表值应满足最大实际等级小于 2 的位宽次方减一。原 `encode_level_runs` 默认 8 位。读取索引最多容纳一千万段。
+- 5.51 与 5.53 分别调用 `encode_spectral_complex` 和 `encode_bifourier`，可选参数 `double_subset=true` 仅提高未量化子集的精度，子集以外仍使用原来的量化位宽。
+
+这些接口对应 GitHub 源码。构建 JS 后用 `python examples/verify_precision.py`、`python examples/verify_spectral.py`、`python examples/verify_bifourier_jpeg.py` 复核。对照依赖版本见 CI。

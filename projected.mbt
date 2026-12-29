@@ -315,22 +315,10 @@ fn Archive::visit_projected(
   }
   let cursor = values.difference.map(_ => difference_cursor())
   let mut remaining = max_points
-  let east = if bounds.east < bounds.west {
-    bounds.east + 360.0
-  } else {
-    bounds.east
-  }
   for row in 0..<projection.axes.rows {
     for column in 0..<projection.axes.columns {
       let (latitude, longitude) = (projection.coordinates)(row, column)
-      let check = if longitude < bounds.west - 1.0e-9 {
-        longitude + 360.0
-      } else {
-        longitude
-      }
-      if latitude >= bounds.south - 1.0e-9 &&
-        latitude <= bounds.north + 1.0e-9 &&
-        check <= east + 1.0e-9 {
+      if inside_projected(bounds, latitude, longitude) {
         if remaining == 0 {
           raise Unsupported(span.offset, "window exceeds point limit")
         }
@@ -343,4 +331,26 @@ fn Archive::visit_projected(
       }
     }
   }
+}
+
+///|
+fn inside_projected(
+  bounds : Bounds,
+  latitude : Double,
+  longitude : Double,
+) -> Bool {
+  if latitude < bounds.south - 1.0e-9 || latitude > bounds.north + 1.0e-9 {
+    return false
+  }
+  let east = if bounds.east < bounds.west {
+    bounds.east + 360.0
+  } else {
+    bounds.east
+  }
+  let check = if longitude < bounds.west - 1.0e-9 {
+    longitude + 360.0
+  } else {
+    longitude
+  }
+  check <= east + 1.0e-9
 }
