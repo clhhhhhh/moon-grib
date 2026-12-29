@@ -1,7 +1,8 @@
-// Generated file, DON'T EDIT IT
+// Generated using `moon info`, DON'T EDIT IT
 package "clhhhhhh/moon-grib"
 
 import {
+  "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
 
@@ -65,6 +66,7 @@ pub fn Archive::decode(Self, Int32) -> DecodedField raise GribError
 pub fn Archive::decode_bifourier(Self, Int32) -> Array[Double] raise GribError
 pub fn Archive::decode_scan(Self, Int32) -> ScanValues raise GribError
 pub fn Archive::decode_spectral(Self, Int32) -> SpectralField raise GribError
+pub fn Archive::ensemble_product(Self, Int32) -> EnsembleProduct? raise GribError
 pub fn Archive::field(Self, Int32) -> Field raise GribError
 pub fn Archive::field_count(Self) -> Int32
 pub fn Archive::grid(Self, Int32) -> Grid raise GribError
@@ -121,6 +123,12 @@ pub fn DecodedField::scan_window(Self, Bounds, max_points? : Int32, scan_limit? 
 pub fn DecodedField::statistics(Self, Bounds, max_points? : Int32) -> Statistics raise GribError
 pub fn DecodedField::visit_window(Self, Bounds, (Sample) -> Unit, max_points? : Int32) -> Unit raise GribError
 pub fn DecodedField::window(Self, Bounds, max_points? : Int32) -> Array[Sample] raise GribError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EnsembleProduct {
+  Member(Int32?, Int32?, Int32?)
+  Derived(Int32?, Int32?)
+}
 
 pub(all) struct EstimatedValue {
   position : Position

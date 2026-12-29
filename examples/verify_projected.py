@@ -7,7 +7,6 @@ import tempfile
 
 import eccodes as ec
 import numpy as np
-from pyproj import Transformer
 
 from verify_scan import CLI
 
@@ -78,6 +77,8 @@ def build(template, south=False, tangent=False, trailing=False):
 
 
 def check(path, template, south=False, tangent=False, trailing=False):
+    from pyproj import Transformer
+
     command = "window-eccodes" if trailing else "window"
     path.write_bytes(build(template, south, tangent, trailing))
     with path.open("rb") as f:

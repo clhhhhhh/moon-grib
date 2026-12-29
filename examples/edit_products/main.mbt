@@ -13,6 +13,20 @@ fn main raise {
     read_input(),
     jpeg_decoder=@grib.openjpeg_decode,
   )
+  if @env.args()[2:] is ["--ensemble"] {
+    fn code(value : Int32?) -> Int32 {
+      value.unwrap_or(-1)
+    }
+    for i in 0..<archive.field_count() {
+      match archive.ensemble_product(i) {
+        Some(Member(t, n, size)) =>
+          println("M,\{code(t)},\{code(n)},\{code(size)}")
+        Some(Derived(t, size)) => println("D,\{code(t)},\{code(size)}")
+        None => println("-")
+      }
+    }
+    return
+  }
   if @env.args()[2:] is ["--windows"] {
     let bounds : @grib.Bounds = {
       west: -180.0,
