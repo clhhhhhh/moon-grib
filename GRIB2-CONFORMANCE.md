@@ -151,6 +151,12 @@ code_status、flag_status 和 Variable::code_status 查询 4878 条带数字的�
 
 代码生成目录还需 [CCT.zip](https://codeload.github.com/wmo-im/CCT/zip/86b4a855bd3ad779d2a64a2a6a9189351eebf89b) 和 [BUFR4.zip](https://codeload.github.com/wmo-im/BUFR4/zip/6a993796bf2661deb9cfe4da25435d5870566b20)。脚本按 SHA-256 校验两个 CSV。各自许可证随仓库提供。
 
-- python examples/verify_extra_grids.py 对照 3.2、3.3、3.42、3.43 拉伸，3.12 球面横轴墨卡托，3.13、3.23、3.33 基础投影，3.31 球面 Albers，3.90 正射，3.110 中心切点，3.120 径向，以及 3.150 两种排序。样例仅检查列出的参数组合。扩展域未单独裁切。3.90 有限高度路径尚缺实测。
+- python examples/verify_extra_grids.py 对照 3.2、3.3、3.42、3.43 拉伸，3.12 球面横轴墨卡托，3.13、3.23、3.33 基础投影，3.31 球面 Albers，3.90 正射，3.110 中心切点，3.120 径向，以及 3.150 两种排序。样例仅检查列出的参数组合。扩展域未单独裁切。3.90 有限高度的后续实测见下文。
 - 3.100 和 3.101 的 located_window 接收完整第 3 节和按扫描顺序排列的坐标，核对字节及点数。mesh_wbtest.mbt 检查跨经线、位图和错误绑定。未从三角剖分推导顶点，未联网查询 UUID。
 - python examples/verify_archive.py 按固定提交获取 [cfgrib 样本](https://github.com/ecmwf/cfgrib/tree/6614be6f651c4dd6fd22c7d80decdc2208a19ce0/tests/sample-data)，校验散列并跳过消息间零填充。7 文件、89 场、268001 点。比对扫描模式 0 的整窗、缺测和数值，未涵盖全部数据中心、坐标和打包方式。
+
+## 卫星视图和原始档案追加回归
+
+`python examples/verify_satellite.py` 按 [地球形状表](https://codes.ecmwf.int/grib/format/grib2/ctables/3/2/) 和 [3.90](https://codes.ecmwf.int/grib/format/grib2/templates/3/90/) 构造 6 个有限高度样本，用 PROJ geos 独立核对可见区域、坐标、位图缺测和跨日期变更线窗口。地球形状编号 2、3、4、5、6、7，各 198 个可见像元。异常样本覆盖无效高度、原点缺测、零间距与旋转图像。椭球限赤道视点，未验证其他扫描轴。
+
+`python examples/verify_archive.py` 对 9 份原始档案比较 inventory 和 range-inventory。前 7 份核对 89 场、268001 点，另两份分别核对交替扫描的 49761 点和海浪预报的三个窗口。海浪场总计 4512981 点，其中 4052 点按 PROJ 的独立经纬度索引与 ecCodes 逐值核对。总计 321814 个点值，不把未查询部分计入覆盖。测试脚本只在生成预期字段时拆分消息。CLI 直接读取带填充的原始档案。

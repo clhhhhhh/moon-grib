@@ -94,13 +94,19 @@ fn is_marker(bytes : Bytes, at : Int32, values : Bytes) -> Bool {
 ///|
 pub fn open_archive(
   bytes : Bytes,
+  padded_records~ : Bool = false,
   eccodes_grid5~ : Bool = false,
   jpeg_decoder? : (Bytes) -> Bytes?,
 ) -> Archive raise GribError {
   let source = ByteSource::new(bytes.length(), (offset, length) => {
     bytes[offset:offset + length].to_owned()
   })
-  { bytes, fields: scan_source(source), eccodes_grid5, jpeg_decoder, }
+  {
+    bytes,
+    fields: scan_source(source, padded_records~),
+    eccodes_grid5,
+    jpeg_decoder,
+  }
 }
 
 ///|

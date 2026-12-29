@@ -46,11 +46,32 @@ pub fn ByteSource::read_span(
 }
 
 ///|
-pub fn scan_source(source : ByteSource) -> Array[Field] raise GribError {
+/// With padded_records enabled, accept only all-zero padding ending
+/// exactly on a 120-byte boundary following a complete GRIB message.
+pub fn scan_source(
+  source : ByteSource,
+  padded_records~ : Bool = false,
+) -> Array[Field] raise GribError {
   let fields : Array[Field] = []
   let mut offset = 0
   while offset < source.length {
     offset += read_message(source, offset, fields)
+    if padded_records &&
+      offset < source.length &&
+      offset % 120 != 0 &&
+      byte_at(source.read_exact(offset, 1), 0) == 0 {
+      let count = 120 - offset % 120
+      if count > source.length - offset {
+        raise Invalid(offset, "incomplete record padding")
+      }
+      let padding = source.read_exact(offset, count)
+      for i in 0..<count {
+        if byte_at(padding, i) != 0 {
+          raise Invalid(offset + i, "nonzero record padding")
+        }
+      }
+      offset += count
+    }
   }
   if fields.length() == 0 {
     raise Invalid(0, "archive is empty")

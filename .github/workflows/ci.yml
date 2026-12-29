@@ -30,6 +30,7 @@ jobs:
       - run: python -m pip install eccodes==2.50.1 "Pillow>=11.3" pyproj==3.7.2
       - run: python examples/verify_projected.py
       - run: python examples/verify_extra_grids.py
+      - run: python examples/verify_satellite.py
       - run: python examples/verify_archive.py
       - run: python examples/verify_eccodes.py
       - run: python examples/verify_products.py

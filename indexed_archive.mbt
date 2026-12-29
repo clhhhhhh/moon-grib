@@ -5,8 +5,11 @@ struct IndexedArchive {
 }
 
 ///|
-pub fn open_indexed(source : ByteSource) -> IndexedArchive raise GribError {
-  { source, fields: scan_source(source), }
+pub fn open_indexed(
+  source : ByteSource,
+  padded_records~ : Bool = false,
+) -> IndexedArchive raise GribError {
+  { source, fields: scan_source(source, padded_records~), }
 }
 
 ///|

@@ -234,7 +234,6 @@ fn view_grid(b : Bytes, span : Span, id : Int32) -> Projection raise GribError {
     }
     return { axes, coordinates, }
   }
-  let radius = projected_sphere(b, at)
   if u(47) == 0.0 ||
     u(51) == 0.0 ||
     u(47) == 4294967295.0 ||
@@ -242,6 +241,7 @@ fn view_grid(b : Bytes, span : Span, id : Int32) -> Projection raise GribError {
     raise Invalid(at, "invalid view spacing")
   }
   if id == 110 {
+    let radius = projected_sphere(b, at)
     if byte_at(b, at + 55) != 0 {
       raise Unsupported(at, "unsupported azimuthal centre flag")
     }
@@ -262,6 +262,15 @@ fn view_grid(b : Bytes, span : Span, id : Int32) -> Projection raise GribError {
     }
     return { axes, coordinates, }
   }
+  let ratio = satellite_axis_ratio(b, at)
+  if ratio != 1.0 && lat != 0.0 {
+    raise Unsupported(at + 38, "ellipsoid satellite requires equatorial view")
+  }
+  for offset in [55, 59, 72, 76] {
+    if u(offset) == 4294967295.0 {
+      raise Invalid(at + offset, "missing satellite grid origin")
+    }
+  }
   let ortho = u(68) == 4294967295.0
   let h = u(68) / 1000000.0
   if !ortho && h <= 1.0 {
@@ -279,22 +288,58 @@ fn view_grid(b : Bytes, span : Span, id : Int32) -> Projection raise GribError {
     let x = (u(72) + dx * c.to_double() - u(55) / 1000.0) * arc / u(47)
     let y = (u(76) + dy * r.to_double() - u(59) / 1000.0) * arc / u(51)
     if ortho {
-      let z = 1.0 - x * x - y * y
+      let z = 1.0 - x * x - ratio * y * y
       if z < 0.0 {
         (999.0, 0.0)
       } else {
-        frame(x, y, z.sqrt())
+        frame(x, y * ratio, z.sqrt())
       }
     } else {
-      let cos = @math.cos(x) * @math.cos(y)
-      let disc = 1.0 - h * h * (1.0 - cos * cos)
-      if disc < 0.0 || cos <= 0.0 {
+      // Sweep y. Intersect the camera ray with X虏+Y虏+(a/b)虏 Z虏=1.
+      // Evaluate the discriminant from transverse components near the limb.
+      let east = @math.sin(x) * @math.cos(y)
+      let north = @math.sin(y)
+      let forward = @math.cos(x) * @math.cos(y)
+      let transverse = east * east + ratio * north * north
+      let disc = forward * forward - (h * h - 1.0) * transverse
+      if disc < 0.0 ||
+        forward <= 0.0 ||
+        x.abs() >= PI / 2.0 ||
+        y.abs() >= PI / 2.0 {
         (999.0, 0.0)
       } else {
-        let t = h * cos - disc.sqrt()
-        frame(t * @math.sin(x) * @math.cos(y), t * @math.sin(y), h - t * cos)
+        let t = (h * h - 1.0) / (h * forward + disc.sqrt())
+        // Ellipsoidal geodetic latitude follows the surface normal.
+        frame(t * east, t * north * ratio, h - t * forward)
       }
     }
   }
   { axes, coordinates, }
+}
+
+///|
+/// Squared equatorial-to-polar axis ratio, WMO table 3.2.
+fn satellite_axis_ratio(b : Bytes, at : Int32) -> Double raise GribError {
+  fn axis(offset : Int32) -> Double raise GribError {
+    let raw = unsigned(b, at + offset + 1, 4)
+    if byte_at(b, at + offset) == 255 || raw == 0UL || raw == 4294967295UL {
+      raise Invalid(at + offset, "invalid satellite Earth axis")
+    }
+    raw.to_double() * pow_int(10.0, -signed_magnitude(b, at + offset, 1))
+  }
+  let (major, minor) = match byte_at(b, at + 14) {
+    2 => (6378160.0, 6356775.0)
+    3 | 7 => (axis(20), axis(25))
+    4 => (6378137.0, 6356752.314)
+    5 => (6378137.0, 6356752.314245179)
+    _ => {
+      ignore(projected_sphere(b, at))
+      return 1.0
+    }
+  }
+  if minor > major || minor < major * 0.5 {
+    raise Invalid(at + 14, "inconsistent Earth axes")
+  }
+  let q = major / minor
+  q * q
 }

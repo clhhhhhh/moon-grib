@@ -22,6 +22,7 @@ fn load(
     Some(bytes) =>
       @grib.open_archive(
         bytes,
+        padded_records=true,
         eccodes_grid5~,
         jpeg_decoder=@grib.openjpeg_decode,
       )

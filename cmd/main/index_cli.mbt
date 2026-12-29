@@ -21,7 +21,7 @@ fn range_inventory(path : String) -> Unit raise @grib.GribError {
     raise @grib.Invalid(0, "could not open input")
   }
   defer close_descriptor(handle)
-  let archive = @grib.open_indexed(file_source(handle))
+  let archive = @grib.open_indexed(file_source(handle), padded_records=true)
   for i in 0..<archive.field_count() {
     println(archive.metadata(i).json().stringify())
   }
@@ -35,7 +35,7 @@ fn extract_message(path : String, index : Int32) -> Unit raise @grib.GribError {
     raise @grib.Invalid(0, "could not open input")
   }
   defer close_descriptor(handle)
-  let archive = @grib.open_indexed(file_source(handle))
+  let archive = @grib.open_indexed(file_source(handle), padded_records=true)
   write_bytes_stdout(archive.raw_message(index))
 }
 
@@ -45,7 +45,9 @@ fn print_field_span(path : String, index : Int32) -> Unit raise @grib.GribError 
     raise @grib.Invalid(0, "could not open input")
   }
   defer close_descriptor(handle)
-  let entry = @grib.open_indexed(file_source(handle)).field(index)
+  let entry = @grib.open_indexed(file_source(handle), padded_records=true).field(
+    index,
+  )
   println(
     Json::object(
       Map([

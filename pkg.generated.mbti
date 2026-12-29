@@ -35,15 +35,15 @@ pub fn encode_spectral_simple(Int32, ProductSpec, IntegerPackingSpec, Float, Arr
 
 pub fn flag_status(String, Int32, Bool) -> CodeStatus?
 
-pub fn open_archive(Bytes, eccodes_grid5? : Bool, jpeg_decoder? : (Bytes) -> Bytes?) -> Archive raise GribError
+pub fn open_archive(Bytes, padded_records? : Bool, eccodes_grid5? : Bool, jpeg_decoder? : (Bytes) -> Bytes?) -> Archive raise GribError
 
-pub fn open_indexed(ByteSource) -> IndexedArchive raise GribError
+pub fn open_indexed(ByteSource, padded_records? : Bool) -> IndexedArchive raise GribError
 
 pub fn open_range_field(ByteSource, Field) -> RangeField raise GribError
 
 pub fn samples_csv(Array[Sample]) -> String
 
-pub fn scan_source(ByteSource) -> Array[Field] raise GribError
+pub fn scan_source(ByteSource, padded_records? : Bool) -> Array[Field] raise GribError
 
 // Errors
 pub(all) suberror GribError {

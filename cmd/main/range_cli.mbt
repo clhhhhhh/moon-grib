@@ -83,6 +83,8 @@ fn read_range_window(
     bytes.val += count.to_int64()
     data
   })
-  let window = @grib.open_indexed(source).decode(index).window(bounds)
+  let window = @grib.open_indexed(source, padded_records=true)
+    .decode(index)
+    .window(bounds)
   (window, reads.val, bytes.val)
 }
