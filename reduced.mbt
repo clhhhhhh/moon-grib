@@ -1,5 +1,5 @@
 ///|
-/// Geographic windows for regular and full-longitude reduced grids.
+/// Geographic windows for regular and regional reduced grids.
 /// Reduced rows use their own number of columns, including empty rows.
 pub fn Archive::window(
   self : Archive,
@@ -55,9 +55,10 @@ fn Archive::visit_grid_window(
   if span.length < header {
     raise Invalid(at, "truncated reduced grid")
   }
+  let regional = byte_at(b, at + 11) == 2
   if byte_at(b, at + 5) != 0 ||
     width > 4 ||
-    byte_at(b, at + 11) != 1 ||
+    (!regional && byte_at(b, at + 11) != 1) ||
     unsigned(b, at + 30, 4) != 4294967295UL ||
     unsigned(b, at + 38, 4) != 0UL ||
     byte_at(b, at + 71) != 0 {
@@ -71,17 +72,57 @@ fn Archive::visit_grid_window(
   let first = signed_magnitude(b, at + 46, 4).to_double() / 1000000.0
   let last = signed_magnitude(b, at + 55, 4).to_double() / 1000000.0
   let west = signed_magnitude(b, at + 50, 4).to_double() / 1000000.0
-  let east = signed_magnitude(b, at + 59, 4).to_double() / 1000000.0
   let points = bounded_int(unsigned(b, at + 6, 4), at + 6)
+  let west_micro = signed_magnitude(b, at + 50, 4).to_int64()
+  let east_micro = signed_magnitude(b, at + 59, 4).to_int64()
+  if west_micro < -360000000L ||
+    west_micro > 360000000L ||
+    east_micro < -360000000L ||
+    east_micro > 360000000L {
+    raise Invalid(at, "invalid longitude bounds")
+  }
+  let circle = 360000000L
+  let origin = (west_micro + circle) % circle
+  let extent = if east_micro - west_micro == circle {
+    circle
+  } else {
+    (east_micro - west_micro + 2L * circle) % circle
+  }
+  fn line_shape(n : Int32) -> (Int32, Double, Double) {
+    if n == 0 {
+      return (0, west, 0.0)
+    }
+    if regional {
+      let spacing = if n == 1 {
+        0.0
+      } else {
+        extent.to_double() / (1000000.0 * (n - 1).to_double())
+      }
+      return (n, west, spacing)
+    }
+    // PL counts points on the entire parallel. Select only Greenwich-aligned
+    // nodes inside the closed longitude interval, once across the seam.
+    let count = n.to_int64()
+    let begin = (origin * count + circle - 1L - count / 2L) / circle
+    let end = ((origin + extent) * count + count / 2L) / circle
+    let length = if end - begin + 1L > count {
+      n
+    } else {
+      (end - begin + 1L).to_int()
+    }
+    let step = 360.0 / n.to_double()
+    (length, normalize_longitude(begin.to_double() * step), step)
+  }
   let mut total = 0
   let mut widest = 0
   for row in 0..<rows {
     let pos = at + header + row * width
     let n = bounded_int(unsigned(b, pos, width), pos)
-    if n > points - total {
+    let (used, _, _) = line_shape(n)
+    if used > points - total {
       raise Invalid(pos, "row lengths exceed the declared point count")
     }
-    total += n
+    total += used
     if n > widest {
       widest = n
     }
@@ -92,12 +133,6 @@ fn Archive::visit_grid_window(
     last < -90.0 ||
     first < last {
     raise Invalid(at, "inconsistent reduced grid shape")
-  }
-  if west != 0.0 ||
-    (east - (360.0 - 360.0 / widest.to_double())).abs() > 0.000001 {
-    raise Unsupported(
-      at, "only full longitude rows starting at Greenwich are supported",
-    )
   }
   let step = if rows > 1 {
     (last - first) / (rows - 1).to_double()
@@ -131,7 +166,9 @@ fn Archive::visit_grid_window(
   let mut remaining = max_points
   let mut offset = 0
   for row in 0..<rows {
-    let columns = unsigned(b, at + header + row * width, width).to_int()
+    let (columns, start_lon, spacing) = line_shape(
+      unsigned(b, at + header + row * width, width).to_int(),
+    )
     let latitude = match axis {
       Some(a) => a[row]
       None => first + step * row.to_double()
@@ -142,7 +179,7 @@ fn Archive::visit_grid_window(
       for column in 0..<columns {
         let (lat, lon) = rotate(
           latitude,
-          normalize_longitude(360.0 * column.to_double() / columns.to_double()),
+          normalize_longitude(start_lon + spacing * column.to_double()),
         )
         if inside_projected(bounds, lat, lon) {
           if remaining == 0 {
@@ -166,10 +203,10 @@ fn Archive::visit_grid_window(
         rows: 1,
         points: columns,
         first_latitude: latitude,
-        first_longitude: west,
+        first_longitude: start_lon,
         latitude_step: 0.0,
         latitudes: None,
-        longitude_step: 360.0 / columns.to_double(),
+        longitude_step: spacing,
         column_major: false,
         alternating: false,
       }

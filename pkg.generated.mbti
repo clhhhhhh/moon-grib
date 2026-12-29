@@ -127,6 +127,7 @@ pub fn DecodedField::window(Self, Bounds, max_points? : Int32) -> Array[Sample] 
 #derive(Eq, @debug.Debug)
 pub(all) enum EnsembleProduct {
   Member(Int32?, Int32?, Int32?)
+  LargeMember(Int32?, UInt64?, UInt64?)
   Derived(Int32?, Int32?)
 }
 

@@ -50,3 +50,16 @@ test "ensemble member, derived, missing, coordinates and range bounds" {
     }
   }
 }
+
+///|
+test "large member identifiers retain unsigned values and missing sentinels" {
+  let bytes = Array::make(43, b'\x00')
+  put(bytes, 7, 2, 117UL)
+  put(bytes, 34, 1, 3UL)
+  put(bytes, 35, 4, 4294967294UL)
+  put(bytes, 39, 4, 4294967295UL)
+  assert_true(
+    ensemble_fields(Bytes::from_array(bytes[:]), 0, 43) ==
+    Some(LargeMember(Some(3), Some(4294967294UL), None)),
+  )
+}

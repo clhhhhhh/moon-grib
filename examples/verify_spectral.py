@@ -69,7 +69,8 @@ def verify_complex(path):
             np.testing.assert_allclose([float(row["coefficient"]) for row in rows],
                 [42.125, 0, -1.5, 0, 3.5, 0, 1.25, 0.5, -4, 2, 6, -1.5],
                 rtol=1e-12, atol=1e-12)
-            continue
+            if struct.calcsize("@l") < 8:
+                continue
         gid = eccodes.codes_new_from_message(message)
         try:
             assert eccodes.codes_get(gid, "dataRepresentationTemplateNumber") == 51

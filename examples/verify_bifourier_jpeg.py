@@ -83,6 +83,17 @@ def bifourier(path):
             path.write_bytes(wide)
             rows = csv.DictReader(io.StringIO(invoke("spectral", path, 0)))
             np.testing.assert_allclose([float(row["coefficient"]) for row in rows], values, atol=1e-10)
+            if struct.calcsize("@l") == 8:
+                compare(path, wide, values)
+                gid = ec.codes_new_from_message(wide)
+                try:
+                    ec.codes_set_values(gid, np.sin(np.arange(48) / 5))
+                    repacked = ec.codes_get_message(gid)
+                    assert repacked != wide and repacked[section(repacked, 5)+34] == 2
+                finally:
+                    ec.codes_release(gid)
+                compare(path, repacked)
+                print("5.53 IEEE64: ecCodes read and repack verified")
             # Ask ecCodes to choose scaling and repack different data.
             gid = ec.codes_new_from_message(encoded)
             try:
@@ -118,6 +129,8 @@ def bifourier(path):
             body = np.array(plain, dtype=">f8").tobytes() + bytes(packed)
             double += struct.pack(">IB", len(body)+5, 7) + body + b"7777"
             struct.pack_into(">Q", double, 8, len(double))
+            if struct.calcsize("@l") == 8:
+                compare(path, bytes(double), expected)
             path.write_bytes(double)
             rows = list(csv.DictReader(io.StringIO(invoke("spectral", path, 0))))
             np.testing.assert_allclose([float(r["coefficient"]) for r in rows], expected,

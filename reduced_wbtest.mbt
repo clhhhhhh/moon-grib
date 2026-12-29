@@ -42,3 +42,47 @@ test "reduced rows use cumulative offsets and enforce the window budget" {
   let malformed = open_archive(Bytes::from_array(data[:]))
   assert_true(malformed.validate()[0].result is Malformed(_, _))
 }
+
+///|
+test "regional PL uses effective offsets and wraps both mesh conventions" {
+  let original = fixture(0, true)
+  let at = open_archive(original).field(0).grid_definition.offset
+  let data = Array::makei(original.length() + 2, i => {
+    if i < at + 72 {
+      original[i]
+    } else {
+      original[i - 2]
+    }
+  })
+  put(data, 8, 8, data.length().to_uint64())
+  put(data, at, 4, 74UL)
+  put(data, at + 10, 2, 257UL)
+  put(data, at + 30, 4, 4294967295UL)
+  put(data, at + 50, 4, 0UL)
+  put(data, at + 59, 4, 270000000UL)
+  put(data, at + 63, 4, 4294967295UL)
+  put(data, at + 72, 2, 0x0204UL)
+  let all : Bounds = { west: -180.0, east: 180.0, south: -90.0, north: 90.0, }
+  put(data, at + 50, 4, 270000000UL)
+  put(data, at + 59, 4, 90000000UL)
+  // Two full circles yield one and five nodes inside this sector.
+  put(data, at + 72, 2, 0x0208UL)
+  let archive = open_archive(Bytes::from_array(data[:]))
+  let samples = archive.window(0, all)
+  assert_eq(samples.length(), 6)
+  let expected = [0.0, -90.0, -45.0, 0.0, 45.0, 90.0]
+  for i in 0..<6 {
+    assert_eq(samples[i].longitude, expected[i])
+    assert_eq(samples[i].value, archive.decode_scan(0).at(i))
+  }
+  put(data, at + 11, 1, 2UL)
+  put(data, at + 72, 2, 0x0204UL)
+  put(data, at + 50, 4, 150000000UL)
+  put(data, at + 59, 4, 210000000UL)
+  let region = open_archive(Bytes::from_array(data[:]))
+  let cut = region.window(0, { ..all, west: 169.0, east: -169.0, })
+  assert_eq(cut.length(), 2)
+  assert_eq(cut[0].longitude, 170.0)
+  assert_eq(cut[1].longitude, -170.0)
+  assert_eq(cut[1].value, region.decode_scan(0).at(4))
+}

@@ -21,6 +21,7 @@ pub fn Archive::validate(
     let result = try {
       let metadata = self.metadata(index)
       ignore(self.aggregation_interval(index))
+      ignore(self.ensemble_product(index))
       if metadata.packing_template == 53 {
         ignore(self.decode_bifourier(index))
       } else if metadata.packing_template == 50 ||

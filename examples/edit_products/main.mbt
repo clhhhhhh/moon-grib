@@ -21,6 +21,11 @@ fn main raise {
       match archive.ensemble_product(i) {
         Some(Member(t, n, size)) =>
           println("M,\{code(t)},\{code(n)},\{code(size)}")
+        Some(LargeMember(t, n, size)) => {
+          let member_id = n.map(x => x.to_string()).unwrap_or("-1")
+          let total = size.map(x => x.to_string()).unwrap_or("-1")
+          println("L,\{code(t)},\{member_id},\{total}")
+        }
         Some(Derived(t, size)) => println("D,\{code(t)},\{code(size)}")
         None => println("-")
       }
