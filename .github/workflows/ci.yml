@@ -31,6 +31,7 @@ jobs:
       - run: python examples/verify_projected.py
       - run: python examples/verify_eccodes.py
       - run: python examples/verify_products.py
+      - run: python examples/verify_matrix.py
       - run: python examples/verify_layouts.py
       - run: python examples/verify_scan.py
       - run: python examples/verify_reduced.py
