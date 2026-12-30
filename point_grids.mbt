@@ -299,8 +299,11 @@ fn view_grid(b : Bytes, span : Span, id : Int32) -> Projection raise GribError {
     2.0 * @math.atan2(1.0, (h * h - 1.0).sqrt())
   }
   let coordinates = (r : Int32, col : Int32) => {
-    let x = (u(72) + dx * col.to_double() - u(55) / 1000.0) * arc / u(47)
-    let y = (u(76) + dy * r.to_double() - u(59) / 1000.0) * arc / u(51)
+    let x = dx * (u(72) + col.to_double() - u(55) / 1000.0) * arc / u(47)
+    let y = dy *
+      (u(76) + r.to_double() - u(59) / 1000.0) *
+      arc /
+      (u(51) * ratio.sqrt())
     if !ortho && (x.abs() >= PI / 2.0 || y.abs() >= PI / 2.0) {
       (999.0, 0.0)
     } else {
