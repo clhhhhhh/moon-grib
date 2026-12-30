@@ -263,9 +263,6 @@ fn view_grid(b : Bytes, span : Span, id : Int32) -> Projection raise GribError {
     return { axes, coordinates, }
   }
   let ratio = satellite_axis_ratio(b, at)
-  if ratio != 1.0 && lat != 0.0 {
-    raise Unsupported(at + 38, "ellipsoid satellite requires equatorial view")
-  }
   for offset in [55, 59, 72, 76] {
     if u(offset) == 4294967295.0 {
       raise Invalid(at + offset, "missing satellite grid origin")
@@ -276,41 +273,75 @@ fn view_grid(b : Bytes, span : Span, id : Int32) -> Projection raise GribError {
   if !ortho && h <= 1.0 {
     raise Invalid(at, "invalid satellite height")
   }
-  if u(64) != 0.0 {
-    raise Unsupported(at, "rotated satellite image")
+  let orientation = signed_magnitude(b, at + 64, 4).to_double() / 1000000.0
+  if orientation.abs() > 360.0 {
+    raise Invalid(at + 64, "invalid satellite orientation")
+  }
+  // Positive orientation turns grid +Y towards east.
+  let ct = @math.cos(orientation * RAD)
+  let st = @math.sin(orientation * RAD)
+  let meridian = if lat.abs() == 90.0 { 0.0 } else { lon }
+  let s = @math.sin(lat * RAD)
+  let c = @math.cos(lat * RAD)
+  // Place the camera on the geodetic normal at geocentric distance Nr.
+  let scale = 1.0 / (c * c + s * s / ratio).sqrt()
+  let base_x = scale * c
+  let base_z = scale * s / ratio
+  let lateral = base_z * c - base_x * s
+  let height = if ortho {
+    0.0
+  } else {
+    (h * h - lateral * lateral).sqrt() - (base_x * c + base_z * s)
   }
   let arc = if ortho {
     2.0
   } else {
     2.0 * @math.atan2(1.0, (h * h - 1.0).sqrt())
   }
-  let coordinates = (r : Int32, c : Int32) => {
-    let x = (u(72) + dx * c.to_double() - u(55) / 1000.0) * arc / u(47)
+  let coordinates = (r : Int32, col : Int32) => {
+    let x = (u(72) + dx * col.to_double() - u(55) / 1000.0) * arc / u(47)
     let y = (u(76) + dy * r.to_double() - u(59) / 1000.0) * arc / u(51)
-    if ortho {
-      let z = 1.0 - x * x - ratio * y * y
-      if z < 0.0 {
-        (999.0, 0.0)
-      } else {
-        frame(x, y * ratio, z.sqrt())
-      }
+    if !ortho && (x.abs() >= PI / 2.0 || y.abs() >= PI / 2.0) {
+      (999.0, 0.0)
     } else {
-      // Sweep y. Intersect the camera ray with X虏+Y虏+(a/b)虏 Z虏=1.
-      // Evaluate the discriminant from transverse components near the limb.
-      let east = @math.sin(x) * @math.cos(y)
-      let north = @math.sin(y)
-      let forward = @math.cos(x) * @math.cos(y)
-      let transverse = east * east + ratio * north * north
-      let disc = forward * forward - (h * h - 1.0) * transverse
-      if disc < 0.0 ||
-        forward <= 0.0 ||
-        x.abs() >= PI / 2.0 ||
-        y.abs() >= PI / 2.0 {
+      let (e, n, f) = if ortho {
+        (x, y, 1.0)
+      } else {
+        (@math.sin(x) * @math.cos(y), @math.sin(y), @math.cos(x) * @math.cos(y))
+      }
+      let east = ct * e + st * n
+      let north = ct * n - st * e
+      let (px, py, pz, vx, vy, vz) = if ortho {
+        (base_x - s * north, east, base_z + c * north, -c, 0.0, -s)
+      } else {
+        (
+          base_x + height * c,
+          0.0,
+          base_z + height * s,
+          -s * north - c * f,
+          east,
+          c * north - s * f,
+        )
+      }
+      // Cross products avoid cancellation near the limb at long range.
+      let a = vx * vx + vy * vy + ratio * vz * vz
+      let dot = px * vx + py * vy + ratio * pz * vz
+      let cx = py * vz - pz * vy
+      let cy = pz * vx - px * vz
+      let cz = px * vy - py * vx
+      let disc = a - ratio * (cx * cx + cy * cy) - cz * cz
+      if disc < -1.0e-14 || (!ortho && dot >= 0.0) {
         (999.0, 0.0)
       } else {
-        let t = (h * h - 1.0) / (h * forward + disc.sqrt())
-        // Ellipsoidal geodetic latitude follows the surface normal.
-        frame(t * east, t * north * ratio, h - t * forward)
+        let root = if disc < 0.0 { 0.0 } else { disc.sqrt() }
+        let t = (-dot - root) / a
+        let gx = px + t * vx
+        let gy = py + t * vy
+        let gz = (pz + t * vz) * ratio
+        (
+          @math.atan2(gz, (gx * gx + gy * gy).sqrt()) / RAD,
+          normalize_longitude(meridian + @math.atan2(gy, gx) / RAD),
+        )
       }
     }
   }

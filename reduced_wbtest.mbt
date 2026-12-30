@@ -38,6 +38,23 @@ test "reduced rows use cumulative offsets and enforce the window budget" {
     _ => false
   }
   assert_true(rejected)
+  put(data, at + 71, 1, 16UL)
+  let alternating = open_archive(Bytes::from_array(data[:])).window(0, bounds)
+  assert_eq(alternating[1].value, archive.decode_scan(0).at(3))
+  for i in 0..<4 {
+    data[at + 46 + i] = original[at + 55 + i]
+    data[at + 55 + i] = original[at + 46 + i]
+  }
+  put(data, at + 71, 1, 192UL)
+  put(data, at + 59, 4, 90000000UL)
+  let reversed = open_archive(Bytes::from_array(data[:])).window(0, {
+    ..bounds,
+    west: -91.0,
+    east: -89.0,
+  })
+  assert_eq(reversed.length(), 1)
+  assert_eq(reversed[0].latitude, samples[0].latitude)
+  assert_eq(reversed[0].value, archive.decode_scan(0).at(3))
   data[at + 73] = 3
   let malformed = open_archive(Bytes::from_array(data[:]))
   assert_true(malformed.validate()[0].result is Malformed(_, _))

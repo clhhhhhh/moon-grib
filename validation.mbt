@@ -24,7 +24,7 @@ pub fn Archive::validate(
       // A code can be reassigned between master table versions. Restrict
       // reserved-code checks to the exact table used to build our index.
       if byte_at(self.bytes, field.identification.offset + 9) == 37 {
-        validate_v37(metadata, field)
+        validate_v37(self.bytes, metadata, field)
       }
       ignore(self.aggregation_interval(index))
       ignore(self.ensemble_product(index))
@@ -77,7 +77,28 @@ pub fn FieldDiagnostic::json(self : FieldDiagnostic) -> Json {
 }
 
 ///|
-fn validate_v37(m : Metadata, field : Field) -> Unit raise GribError {
+fn check_fixed_code(
+  bytes : Bytes,
+  span : Span,
+  offset : Int32,
+  width : Int32,
+  table : String,
+) -> Unit raise GribError {
+  if offset + width > span.length {
+    raise Invalid(span.offset, "truncated v37 code field")
+  }
+  let at = span.offset + offset
+  if code_status(table, unsigned(bytes, at, width).to_int()) == Some(Reserved) {
+    raise Invalid(at, "reserved v37 code in table \{table}")
+  }
+}
+
+///|
+fn validate_v37(
+  bytes : Bytes,
+  m : Metadata,
+  field : Field,
+) -> Unit raise GribError {
   let (discipline, category, parameter) = m.variable.code_status()
   if discipline == Some(Reserved) ||
     category == Some(Reserved) ||
@@ -94,6 +115,13 @@ fn validate_v37(m : Metadata, field : Field) -> Unit raise GribError {
     code_status("5.0", drt) == Some(Reserved) {
     raise Invalid(field.message.offset, "reserved v37 template number")
   }
+  validate_template_codes(bytes, field.grid_definition, 3 * 65536 + grid)
+  validate_template_codes(
+    bytes,
+    field.product_definition,
+    4 * 65536 + m.product_template,
+  )
+  validate_template_codes(bytes, field.representation, 5 * 65536 + drt)
   if code_status("3.1", grid) == Some(Assigned) &&
     code_status("5.0", drt) == Some(Assigned) {
     let spherical = grid >= 50 && grid <= 53

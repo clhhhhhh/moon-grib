@@ -64,7 +64,7 @@ def verify(path, shape, scan, a, b):
             assert abs((float(rec["longitude"]) - lon[i]+180)%360-180) < 2e-6
             assert (float(rec["value"]) if rec["value"] else 9999) == values[i]
     print(shape, scan, int(visible.sum()), "visible samples")
-    for offset, raw in [(68,1000000), (55,0xffffffff), (47,0), (64,1)]:
+    for offset, raw in [(68,1000000), (55,0xffffffff), (47,0), (64,360000001)]:
         bad = msg.copy()
         struct.pack_into(">I", bad, at+offset, raw)
         path.write_bytes(bad)
@@ -73,9 +73,73 @@ def verify(path, shape, scan, a, b):
         assert r.returncode == 2 and not r.stdout
 
 
+def oblique(path, latitude, angle, ortho, shift=0.25):
+    msg, at, values = fixture()
+    def signed(deg):
+        return int(abs(deg)*1e6) | (0x80000000 if deg < 0 else 0)
+    msg[at+14] = 5
+    struct.pack_into(">IIII",msg,at+30,21,17,signed(latitude),172000000)
+    struct.pack_into(">IIIIBIIII",msg,at+47,18,14,int((10+shift)*1000),int((8+shift)*1000),64,
+                     signed(angle),0xffffffff if ortho else 6610000,0,0)
+    path.write_bytes(msg)
+    a = 6378137.
+    row,col = np.divmod(np.arange(len(values)),21)
+    x,y = (col-10-shift)/9, (row-8-shift)/7
+    t = np.radians(angle)
+    cos,sin = np.cos(t),np.sin(t)
+    if ortho:
+        proj = Transformer.from_pipeline(
+            f"+proj=ortho +ellps=WGS84 +lat_0={latitude} +lon_0=172")
+        lon,lat = proj.transform((x*cos+y*sin)*a, (y*cos-x*sin)*a,direction="INVERSE")
+    else:
+        # Independent ECEF construction via PROJ, solve both roots numerically.
+        cart = Transformer.from_crs(4979,4978,always_xy=True)
+        foot = np.array(cart.transform(172.,latitude,0.))
+        up = np.array(cart.transform(172.,latitude,a))-foot
+        up /= np.linalg.norm(up)
+        east = np.cross([0.,0.,1.],up)
+        east /= np.linalg.norm(east)
+        north = np.cross(up,east)
+        height = max(np.roots([1.,2*foot@up,foot@foot-(6.61*a)**2]))
+        camera = foot+height*up
+        axes = np.array([a,a,6356752.314245179])
+        u,v = x*np.arcsin(1/6.61), y*np.arcsin(1/6.61)
+        rays = (np.outer(np.sin(u)*np.cos(v),east*cos-north*sin)
+                + np.outer(np.sin(v),east*sin+north*cos)
+                - np.outer(np.cos(u)*np.cos(v),up))
+        lat,lon = np.full(len(x),np.nan),np.full(len(x),np.nan)
+        for i,ray in enumerate(rays):
+            p,d = camera/axes,ray/axes
+            roots = np.roots([d@d,2*p@d,p@p-1])
+            if np.isreal(roots).all() and min(roots)>0:
+                lon[i],lat[i],_ = cart.transform(*(camera+min(roots)*ray),direction="INVERSE")
+    if shift == 0:
+        # At the two exact equatorial tangencies, roots coalesce and
+        # np.roots loses precision. Use the right triangle at the limb.
+        assert latitude == 0 and angle == 90 and not ortho
+        limb = (col == 10) & (abs(row - 8) == 7)
+        lat[limb] = 0.
+        lon[limb] = 172 + np.sign(y[limb])*np.degrees(np.arccos(1/6.61))
+    visible = np.flatnonzero(np.isfinite(lat)&np.isfinite(lon))
+    assert 0 < len(visible) < len(values)
+    out = subprocess.check_output(["node",CLI,"window",path,"0","-180","-90","180","90"],text=True)
+    for rec,i in zip(csv.DictReader(io.StringIO(out)),visible,strict=True):
+        assert (int(rec["row"]),int(rec["column"])) == (row[i],col[i])
+        assert abs(float(rec["latitude"])-lat[i]) < 2e-6, (i,rec,lat[i])
+        delta = abs((float(rec["longitude"])-lon[i]+180)%360-180)
+        assert delta < 2e-6, (i,rec,lon[i],delta)
+        assert (float(rec["value"]) if rec["value"] else 9999) == values[i]
+    print("oblique",latitude,angle,ortho,len(visible))
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         for args in [(6,64,6371229,6371229), (2,128,6378160,6356775),
                      (3,0,6378137,6356752), (4,192,6378137,6356752.314),
                      (5,64,6378137,6356752.314245179), (7,128,6378137,6356752)]:
             verify(Path(directory)/"geos.grib2", *args)
+
+        oblique(Path(directory)/"limb.grib2",0,90,False,0)
+        for lat,angle in [(38,27),(-55,-42),(15,0),(0,90)]:
+            for ortho in (False,True):
+                oblique(Path(directory)/"oblique.grib2",lat,angle,ortho)

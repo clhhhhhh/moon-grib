@@ -65,14 +65,19 @@ fn Archive::visit_grid_window(
   if span.length < header {
     raise Invalid(at, "truncated reduced grid")
   }
+  let scan = byte_at(b, at + 71)
+  let ascending = (scan & 64) != 0
+  let direction = if (scan & 128) != 0 { -1L } else { 1L }
   let regional = byte_at(b, at + 11) == 2
   if byte_at(b, at + 5) != 0 ||
     width > 4 ||
     (!regional && byte_at(b, at + 11) != 1) ||
     unsigned(b, at + 30, 4) != 4294967295UL ||
     unsigned(b, at + 38, 4) != 0UL ||
-    byte_at(b, at + 71) != 0 {
-    raise Unsupported(at, "expected row lengths, microdegrees and scan mode 0")
+    (scan & 47) != 0 {
+    raise Unsupported(
+      at, "expected row lengths, microdegrees and unstaggered row scanning",
+    )
   }
   let rows = bounded_int(unsigned(b, at + 34, 4), at + 34)
   if rows == 0 ||
@@ -83,8 +88,8 @@ fn Archive::visit_grid_window(
   let last = signed_magnitude(b, at + 55, 4).to_double() / 1000000.0
   let west = signed_magnitude(b, at + 50, 4).to_double() / 1000000.0
   let points = bounded_int(unsigned(b, at + 6, 4), at + 6)
-  let west_micro = signed_magnitude(b, at + 50, 4).to_int64()
-  let east_micro = signed_magnitude(b, at + 59, 4).to_int64()
+  let west_micro = signed_magnitude(b, at + 50, 4).to_int64() * direction
+  let east_micro = signed_magnitude(b, at + 59, 4).to_int64() * direction
   if west_micro < -360000000L ||
     west_micro > 360000000L ||
     east_micro < -360000000L ||
@@ -108,7 +113,7 @@ fn Archive::visit_grid_window(
       } else {
         extent.to_double() / (1000000.0 * (n - 1).to_double())
       }
-      return (n, west, spacing)
+      return (n, west, spacing * direction.to_double())
     }
     // PL counts points on the entire parallel. Select only Greenwich-aligned
     // nodes inside the closed longitude interval, once across the seam.
@@ -121,7 +126,11 @@ fn Archive::visit_grid_window(
       (end - begin + 1L).to_int()
     }
     let step = 360.0 / n.to_double()
-    (length, normalize_longitude(begin.to_double() * step), step)
+    (
+      length,
+      normalize_longitude(begin.to_double() * step * direction.to_double()),
+      step * direction.to_double(),
+    )
   }
   let mut total = 0
   let mut widest = 0
@@ -139,9 +148,9 @@ fn Archive::visit_grid_window(
   }
   if total != points ||
     widest == 0 ||
-    first > 90.0 ||
-    last < -90.0 ||
-    first < last {
+    first.abs() > 90.0 ||
+    last.abs() > 90.0 ||
+    (if ascending { first > last } else { first < last }) {
     raise Invalid(at, "inconsistent reduced grid shape")
   }
   let step = if rows > 1 {
@@ -157,13 +166,22 @@ fn Archive::visit_grid_window(
   let axis = if id >= 40 {
     let n = bounded_int(unsigned(b, at + 67, 4), at + 67)
     Some(
-      select_gaussian_rows(n, rows, first, last, false, rows - 1, 0.000001, at),
+      select_gaussian_rows(
+        n,
+        rows,
+        first,
+        last,
+        ascending,
+        rows - 1,
+        0.000001,
+        at,
+      ),
     )
   } else {
     let dj = unsigned(b, at + 67, 4)
     if rows > 1 &&
       dj != 4294967295UL &&
-      (step + dj.to_double() / 1000000.0).abs() > 0.000001 {
+      (step.abs() - dj.to_double() / 1000000.0).abs() > 0.000001 {
       raise Invalid(at + 67, "reduced grid latitude increment mismatch")
     }
     None
@@ -176,6 +194,7 @@ fn Archive::visit_grid_window(
   let mut remaining = max_points
   let mut offset = 0
   for row in 0..<rows {
+    let reverse = (scan & 16) != 0 && row % 2 == 1
     let (columns, start_lon, spacing) = line_shape(
       unsigned(b, at + header + row * width, width).to_int(),
     )
@@ -201,7 +220,10 @@ fn Archive::visit_grid_window(
             column,
             latitude: lat,
             longitude: lon,
-            value: values.read_value(offset + column, cursor),
+            value: values.read_value(
+              offset + (if reverse { columns - 1 - column } else { column }),
+              cursor,
+            ),
           })
         }
       }
@@ -231,7 +253,10 @@ fn Archive::visit_grid_window(
             column,
             latitude,
             longitude: line.longitude(column),
-            value: values.read_value(offset + column, cursor),
+            value: values.read_value(
+              offset + (if reverse { columns - 1 - column } else { column }),
+              cursor,
+            ),
           })
         }
       }
