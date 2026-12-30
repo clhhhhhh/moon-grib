@@ -176,3 +176,11 @@ ecCodes 构造 11 个正常场，分别改动 22 个计数验证拒绝路径。�
 ### 外部卫星扫描回归
 
 verify_satellite.py 从 [ECMWF 样本](https://github.com/ecmwf/eccodes/blob/108e8b98c5796ebddfa6e85ba4413440a86a3204/tests/grib_to_gridspec/space_view.grib) 截取首条 GRIB2 消息并核验 SHA-256。该场为 1900 × 900、扫描模式 0、赤道视点、常量值。三个窗口分别对照 ecCodes 的 525、739、378 个点。扫描方向作用于相对星下点的整个偏移，纵向角间隔按短长轴比缩放。修复前北纬 45° 附近返回空窗。此样本验证坐标与索引，非恒定数值仍由合成样本验证。
+
+## 0.2.1 投影与样本复核
+
+用 `python examples/verify_projected.py` 对照 PROJ。3.10、3.20 和 3.30 分别覆盖 WGS84 南北半球，3.30 另测切锥，共 8 组、3968 点。坐标容差 0.000002°，同时核对数值和缺测位置。3.12、3.31、3.140 的椭球投影未由这些测试覆盖。
+
+按 template-layouts.csv 核对 224 行时，verify_layouts.py 检查 32 个网格及 11 个表示模板的节头，verify_products.py 核对 181 个产品模板中可定位的字段和参数改写。节头验证不能替代几何、物理量和业务组合验证。3.100、3.101 仍需提供外部坐标。
+
+`python examples/verify_archive.py` 还会读取 cfgrib 根目录的 nam.t00z.awp21100.tm00.grib2。使用 ecCodes 多场模式展开 154 条消息的 181 个场，逐点核对兰伯特网格位置、扫描序、空间差分解码值与缺测。源文件锁定提交及 SHA-256，未重新分发。

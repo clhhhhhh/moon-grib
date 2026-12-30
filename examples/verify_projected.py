@@ -143,9 +143,43 @@ def check(path, template, south=False, tangent=False, trailing=False):
     print(f"3.{template} trailing={trailing} south={south} tangent={tangent}: {len(values)} points")
 
 
+def ellipsoid(path, template, south, tangent=False):
+    from pyproj import Proj
+    h = ec.codes_new_from_message(build(template, south, tangent))
+    try:
+        ec.codes_set(h, "shapeOfTheEarth", 5)
+        path.write_bytes(ec.codes_get_message(h))
+        width = ec.codes_get(h, "Ni")
+        values = ec.codes_get_values(h)
+    finally:
+        ec.codes_release(h)
+    sign = -1 if south else 1
+    if template == 10:
+        proj = Proj(proj="merc", lat_ts=30*sign, lon_0=177, ellps="WGS84")
+    elif template == 20:
+        proj = Proj(proj="stere", lat_0=90*sign,lat_ts=60*sign,lon_0=170,ellps="WGS84")
+    else:
+        proj = Proj(proj="lcc",lat_1=30*sign,lat_2=(30 if tangent else 60)*sign,
+                    lon_0=170,ellps="WGS84")
+    x,y = proj(177,45*sign)
+    r,c = np.divmod(np.arange(len(values)),width)
+    lon,lat = proj(x+c*32000,y+r*27000,inverse=True)
+    out = subprocess.check_output(["node",CLI,"window",path,"0","-180","-90","180","90"],text=True)
+    for rec,i in zip(csv.DictReader(io.StringIO(out)),range(len(values)),strict=True):
+        assert (int(rec["row"]),int(rec["column"])) == (r[i],c[i])
+        assert abs(float(rec["latitude"])-lat[i]) < 2e-6, (template,i,rec,lat[i])
+        assert abs((float(rec["longitude"])-lon[i]+180)%360-180) < 2e-6
+        assert (float(rec["value"]) if rec["value"] else 9999) == values[i]
+    print("WGS84",template,south,tangent,len(values))
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "projection.grib2"
+        for south in (False, True):
+            for template in (10,20,30):
+                ellipsoid(path, template, south)
+            ellipsoid(path, 30, south, True)
         check(path, 140)
         check(path, 140, south=True)
         check(path, 4)

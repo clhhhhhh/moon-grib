@@ -221,7 +221,40 @@ fn projected_grid(
   if lat.abs() > 90.0 || lon.abs() > 360.0 || standard.abs() > 90.0 {
     raise Invalid(at + 38, "projection angles out of range")
   }
-  let radius = projected_sphere(b, at)
+  let (radius, ratio) = if id == 10 || id == 20 || id == 30 {
+    earth_axes(b, at)
+  } else {
+    (projected_sphere(b, at), 1.0)
+  }
+  let eccentricity = (1.0 - 1.0 / ratio).sqrt()
+  fn m(deg : Double) -> Double {
+    let v = eccentricity * @math.sin(deg * RAD)
+    @math.cos(deg * RAD) / (1.0 - v * v).sqrt()
+  }
+  fn correction(phi : Double) -> Double {
+    if eccentricity == 0.0 {
+      return 1.0
+    }
+    let v = eccentricity * @math.sin(phi)
+    @math.pow((1.0 - v) / (1.0 + v), eccentricity / 2.0)
+  }
+  fn t(deg : Double) -> Double {
+    @math.tan(PI / 4.0 - deg * RAD / 2.0) / correction(deg * RAD)
+  }
+  fn inverse_t(value : Double) -> Double {
+    let mut phi = PI / 2.0 - 2.0 * @math.atan(value)
+    if eccentricity == 0.0 {
+      return phi
+    }
+    for _ in 0..<100 {
+      let next = PI / 2.0 - 2.0 * @math.atan(value * correction(phi))
+      if (next - phi).abs() < 1.0e-13 {
+        return next
+      }
+      phi = next
+    }
+    phi
+  }
   let pos = at + (if id == 10 { 64 } else { 55 })
   let x = unsigned(b, pos, 4)
   let y = unsigned(b, pos + 4, 4)
@@ -283,11 +316,10 @@ fn projected_grid(
     if degrees(60) != 0.0 || lat.abs() >= 90.0 || standard.abs() >= 90.0 {
       raise Unsupported(at, "expected unrotated Mercator away from the poles")
     }
-    let scale = radius * @math.cos(standard * RAD)
-    let y0 = @math.ln(@math.tan(PI / 4.0 + lat * RAD / 2.0))
+    let scale = radius * m(standard)
+    let y0 = @math.ln(t(lat))
     let coordinates = (r : Int32, c : Int32) => {
-      let phi = 2.0 * @math.atan(@math.exp(y0 + r.to_double() * dy / scale)) -
-        PI / 2.0
+      let phi = inverse_t(@math.exp(y0 - r.to_double() * dy / scale))
       (phi / RAD, normalize_longitude(lon + c.to_double() * dx / scale / RAD))
     }
     return { axes, coordinates, }
@@ -321,9 +353,18 @@ fn projected_grid(
     }
     return { axes, coordinates, }
   }
-  let t = (a : Double) => @math.tan(PI / 4.0 - a * RAD / 2.0)
   let (cone, scale) = if id == 20 {
-    (1.0, radius * (1.0 + @math.sin(standard.abs() * RAD)))
+    if standard.abs() == 90.0 {
+      (
+        1.0,
+        2.0 *
+        radius /
+        (@math.pow(1.0 + eccentricity, 1.0 + eccentricity) *
+        @math.pow(1.0 - eccentricity, 1.0 - eccentricity)).sqrt(),
+      )
+    } else {
+      (1.0, radius * m(standard.abs()) / t(standard.abs()))
+    }
   } else {
     let a = sign * degrees(65)
     let b2 = sign * degrees(69)
@@ -337,10 +378,9 @@ fn projected_grid(
     let n = if a == b2 {
       @math.sin(a * RAD)
     } else {
-      @math.ln(@math.cos(a * RAD) / @math.cos(b2 * RAD)) /
-      @math.ln(t(a) / t(b2))
+      @math.ln(m(a) / m(b2)) / @math.ln(t(a) / t(b2))
     }
-    (n, radius * @math.cos(a * RAD) / (n * @math.pow(t(a), n)))
+    (n, radius * m(a) / (n * @math.pow(t(a), n)))
   }
   if lat * sign <= -90.0 || !(cone > 0.0 && scale > 0.0) {
     raise Invalid(at, "singular projection")
@@ -352,7 +392,7 @@ fn projected_grid(
     let u = x0 + dx * c.to_double()
     let v = y0 - sign * dy * r.to_double()
     let length = (u * u + v * v).sqrt()
-    let phi = PI / 2.0 - 2.0 * @math.atan(@math.pow(length / scale, 1.0 / cone))
+    let phi = inverse_t(@math.pow(length / scale, 1.0 / cone))
     (
       sign * phi / RAD,
       normalize_longitude(orientation + @math.atan2(u, v) / (cone * RAD)),

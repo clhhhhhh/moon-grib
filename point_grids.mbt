@@ -262,7 +262,7 @@ fn view_grid(b : Bytes, span : Span, id : Int32) -> Projection raise GribError {
     }
     return { axes, coordinates, }
   }
-  let ratio = satellite_axis_ratio(b, at)
+  let (_, ratio) = earth_axes(b, at)
   for offset in [55, 59, 72, 76] {
     if u(offset) == 4294967295.0 {
       raise Invalid(at + offset, "missing satellite grid origin")
@@ -352,8 +352,8 @@ fn view_grid(b : Bytes, span : Span, id : Int32) -> Projection raise GribError {
 }
 
 ///|
-/// Squared equatorial-to-polar axis ratio, WMO table 3.2.
-fn satellite_axis_ratio(b : Bytes, at : Int32) -> Double raise GribError {
+/// Semi-major axis in metres and squared major/minor ratio, WMO table 3.2.
+fn earth_axes(b : Bytes, at : Int32) -> (Double, Double) raise GribError {
   fn axis(offset : Int32) -> Double raise GribError {
     let raw = unsigned(b, at + offset + 1, 4)
     if byte_at(b, at + offset) == 255 || raw == 0UL || raw == 4294967295UL {
@@ -363,17 +363,15 @@ fn satellite_axis_ratio(b : Bytes, at : Int32) -> Double raise GribError {
   }
   let (major, minor) = match byte_at(b, at + 14) {
     2 => (6378160.0, 6356775.0)
-    3 | 7 => (axis(20), axis(25))
+    3 => (axis(20) * 1000.0, axis(25) * 1000.0)
+    7 => (axis(20), axis(25))
     4 => (6378137.0, 6356752.314)
     5 => (6378137.0, 6356752.314245179)
-    _ => {
-      ignore(projected_sphere(b, at))
-      return 1.0
-    }
+    _ => return (projected_sphere(b, at), 1.0)
   }
   if minor > major || minor < major * 0.5 {
     raise Invalid(at + 14, "inconsistent Earth axes")
   }
   let q = major / minor
-  q * q
+  (major, q * q)
 }

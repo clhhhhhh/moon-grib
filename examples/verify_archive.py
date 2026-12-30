@@ -25,12 +25,13 @@ FILES = {
 }
 
 def read(name, digest):
+    relative = name if name.startswith("nam.") else "tests/sample-data/" + name
     archive = Path("_build/cfgrib.zip")
     if archive.exists():
         with zipfile.ZipFile(archive) as z:
-            data = z.read("cfgrib-master/tests/sample-data/" + name)
+            data = z.read("cfgrib-master/" + relative)
     else:
-        url = f"https://raw.githubusercontent.com/ecmwf/cfgrib/{REV}/tests/sample-data/{name}"
+        url = f"https://raw.githubusercontent.com/ecmwf/cfgrib/{REV}/{relative}"
         data = subprocess.check_output(["curl", "--retry", "3", "-fsSL", url])
     if hashlib.sha256(data).hexdigest() != digest:
         raise ValueError(name)
@@ -118,9 +119,51 @@ def verify_alternating(path, name, digest, windows):
     print(name, values.size, "field points,", total, "window values verified")
 
 
+def verify_nam(path):
+    name = "nam.t00z.awp21100.tm00.grib2"
+    data = read(name, "986ee0edfb54dd33a5216f147635edb0b9ca2a6aab58cb29dbba152fa75f7e98")
+    rows = inventory(path, data)
+    assert len(rows) == 181 and len({r["offset"] for r in rows}) == 154
+    ec.codes_grib_multi_support_on()
+    try:
+        with path.open("rb") as stream:
+            compare_nam(stream, path, rows, name)
+            assert ec.codes_grib_new_from_file(stream) is None
+    finally:
+        ec.codes_grib_multi_support_off()
+
+
+def compare_nam(stream, path, rows, name):
+    total = 0
+    for index in range(len(rows)):
+        h = ec.codes_grib_new_from_file(stream)
+        assert h is not None
+        try:
+            assert ec.codes_get(h,"scanningMode") == 64
+            width = ec.codes_get(h,"Nx")
+            values = ec.codes_get_values(h)
+            if ec.codes_get(h,"numberOfMissing"):
+                values[values == ec.codes_get(h,"missingValue")] = np.nan
+            lat = ec.codes_get_array(h,"latitudes")
+            lon = (ec.codes_get_array(h,"longitudes")+180)%360-180
+        finally:
+            ec.codes_release(h)
+        out = subprocess.check_output(["node",CLI,"window",path,str(index),"-180","-90","180","90"],text=True)
+        samples = list(csv.DictReader(io.StringIO(out)))
+        assert len(samples) == values.size == 6045
+        for i,r in enumerate(samples):
+            assert (int(r["row"]),int(r["column"])) == divmod(i,width)
+        for key,expected,tol in (("latitude",lat,2e-5),("longitude",lon,2e-5),("value",values,1e-10)):
+            actual = [float(r[key]) if r[key] else np.nan for r in samples]
+            np.testing.assert_allclose(actual,expected,rtol=0,atol=tol,equal_nan=True,err_msg=f"{index} {key}")
+        total += len(samples)
+    print(name,len(rows),total)
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "archive.grib2"
+        verify_nam(path)
         totals = [verify(k, v, path) for k, v in FILES.items()]
         verify_alternating(path, "alternate-scanning.grib",
                            "448c77b8fd070fa508337a28b5e5cb0878343fe2422de9c0cb4e409aa556e3a4",

@@ -112,7 +112,10 @@ python -B examples/verify_encoded.py
 
 3.100、3.101 使用 archive.located_window(index, section3, coordinates, bounds)。section3 为坐标来源的完整网格定义节，coordinates 是扫描顺序的 (纬度, 经度) 数组，调用方负责坐标来源。详见 [验证范围和复现命令](GRIB2-CONFORMANCE.md)。
 
-### GitHub 源码新增能力
+### 0.2.1 新增能力
 
 - 对按 120 字节记录存放的 GRIB 文件，CLI 自动识别消息结束后的零填充。库默认严格读取，按需调用 `open_archive(bytes, padded_records=true)` 或 `open_indexed(source, padded_records=true)`。只有补齐到下一个记录边界的全零字节才会被跳过。字段偏移仍指向原文件。
 - 3.90 支持旋转和非赤道椭球卫星视图，采用 Y 轴扫描约定。支持 IAU 1965、GRS80、WGS84 和自定义长短轴。正角表示图像 +Y 向东偏，卫星在星下点大地法线上。验证范围见 GRIB2-CONFORMANCE.md。
+
+- 模板 3.10、3.20、3.30 支持椭球墨卡托、极地立体和兰伯特正形圆锥反投影。3.13、3.23、3.33 共用相应的投影底层，附加参数仍受原有检查约束。
+- 模板 4 的重复统计区间、参考期、验证期、邻域列表增加长度检查。主表版本 37 增加固定代码字段和重复统计区间的保留值检查。
