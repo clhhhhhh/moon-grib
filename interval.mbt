@@ -67,11 +67,18 @@ pub fn Archive::aggregation_interval(
     14 => byte_at(self.bytes, at + 53)
     _ => 0
   }
-  // Reference/verification periods have their own variable descriptors. Keep
-  // these tails opaque while bounding the primary interval independently.
+  let v37 = byte_at(self.bytes, field.identification.offset + 9) == 37
   let valid_length = match template {
     105 | 106 | 107 | 112 | 122 | 123 | 134 | 135 | 147 | 149 | 151 =>
-      end_offset < field.product_definition.length
+      end_offset < field.product_definition.length &&
+      valid_period_tail(
+        self.bytes,
+        field.product_definition,
+        template,
+        end_offset - coordinates * 4,
+        field.product_definition.length - coordinates * 4,
+        v37,
+      )
     _ => end_offset + trailing == field.product_definition.length
   }
   if descriptors == 0 || !valid_length {
@@ -86,6 +93,17 @@ pub fn Archive::aggregation_interval(
   let ranges : Array[StatisticalRange] = []
   for i in 0..<descriptors {
     let start = at + descriptor_start + i * 12
+    if v37 {
+      for (delta, table) in [(0, "4.10"), (1, "4.11"), (2, "4.4"), (7, "4.4")] {
+        check_fixed_code(
+          self.bytes,
+          field.product_definition,
+          start - at + delta,
+          1,
+          table,
+        )
+      }
+    }
     ranges.push({
       process: byte_at(self.bytes, start),
       increment_type: byte_at(self.bytes, start + 1),
@@ -135,4 +153,96 @@ pub fn AggregationInterval::json(self : AggregationInterval) -> Json {
       ("ranges", Json::array(self.ranges.map(range => range.json()))),
     ]),
   )
+}
+
+///|
+/// Section-relative offsets exclude the optional vertical coordinate list.
+fn valid_period_tail(
+  b : Bytes,
+  span : Span,
+  template : Int32,
+  base : Int32,
+  limit : Int32,
+  v37 : Bool,
+) -> Bool raise GribError {
+  let at = span.offset
+  let mut pos = base
+  if template == 147 || template == 149 || template == 151 {
+    if limit - pos < 15 {
+      return false
+    }
+    if v37 {
+      check_fixed_code(b, span, pos, 2, "4.120")
+      for
+        (delta, table) in [(2, "4.121"), (3, "4.10"), (4, "4.91"), (5, "4.122")] {
+        check_fixed_code(b, span, pos + delta, 1, table)
+      }
+    }
+    pos += 15 + 5 * byte_at(b, at + pos + 6)
+    if pos > limit {
+      return false
+    }
+    let count = byte_at(b, at + pos - 1)
+    if limit - pos != 11 * count + 2 {
+      return false
+    }
+    if v37 {
+      for i in 0..<count {
+        for (delta, table) in [(0, "4.10"), (1, "4.4"), (6, "4.4")] {
+          check_fixed_code(b, span, pos + 11 * i + delta, 1, table)
+        }
+      }
+    }
+    return true
+  }
+  if template != 122 {
+    // Ensemble and probability descriptors precede the reference dataset.
+    pos += match template {
+      106 => 3
+      107 => 2
+      112 => 13
+      123 => 18
+      _ => 0
+    }
+    if limit - pos < 15 {
+      return false
+    }
+    if v37 {
+      check_fixed_code(b, span, pos, 1, "4.100")
+      check_fixed_code(b, span, pos + 1, 1, "4.101")
+    }
+    pos += 15 + 5 * byte_at(b, at + pos + 2)
+    if pos > limit {
+      return false
+    }
+    let count = byte_at(b, at + pos - 1)
+    if limit - pos < 6 * count {
+      return false
+    }
+    if v37 {
+      for i in 0..<count {
+        check_fixed_code(b, span, pos + 6 * i, 1, "4.102")
+        check_fixed_code(b, span, pos + 6 * i + 1, 1, "4.4")
+      }
+    }
+    pos += 6 * count
+  }
+  if template == 122 || template == 123 {
+    if limit - pos < 18 {
+      return false
+    }
+    let size = 4 * byte_at(b, at + pos + 1)
+    if limit - pos != 18 + size {
+      return false
+    }
+    if v37 {
+      check_fixed_code(b, span, pos, 1, "4.103")
+      for
+        (delta, table) in [(2, "4.104"), (7, "4.105"), (8, "4.104"), (9, "4.4")] {
+        check_fixed_code(b, span, pos + size + delta, 1, table)
+      }
+    }
+    pos += 18 + size
+  }
+  pos == limit
 }

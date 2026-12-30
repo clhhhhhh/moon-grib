@@ -18,6 +18,13 @@ def verify(directory):
     path = directory / "products.grib2"
     forecasts, surfaces, intervals = set(), set(), set()
     expected = bytearray()
+    # Distance from the end of section 4 to each independent count in
+    # the default ecCodes fixtures (one range, no vertical coordinates).
+    tails = {n: (19, 7) for n in (105,106,107,112,134,135)}
+    tails.update({n: (22,14) for n in (147,149,151)})
+    tails.update({122: (21,), 123: (41,29,21)})
+    cases = []
+    repeats = []
     with path.open("wb") as stream:
         for pdt in PRODUCTS:
             handle = ec.codes_grib_new_from_samples("regular_ll_sfc_grib2")
@@ -50,10 +57,48 @@ def verify(directory):
                         ec.codes_set(handle, part + "OfEndOfOverallTimeInterval", value)
                 ec.codes_write(handle, stream)
                 raw = bytearray(ec.codes_get_message(handle))
+                if pdt == 8 or pdt in tails:
+                    sec = ec.codes_get(handle, "offsetSection4")
+                    length = ec.codes_get(handle, "section4Length")
+                    with MATRIX.open(encoding="utf8") as matrix:
+                        first = next(int(r["interval_octet"]) for r in csv.DictReader(matrix)
+                                     if r["section"] == "4" and int(r["template"]) == pdt)
+                    descriptor = sec + first - 1 + 12
+                    pair = raw.copy()
+                    pair[ec.codes_get(handle, "offsetSection1")+9] = 37
+                    assert pair[descriptor-5] == 1
+                    pair[descriptor-5] = 2
+                    pair[descriptor:descriptor] = raw[descriptor:descriptor+12]
+                    pair[sec:sec+4] = (length+12).to_bytes(4,"big")
+                    pair[8:16] = len(pair).to_bytes(8,"big")
+                    repeats.append(bytes(pair))
+                    pair[descriptor+13] = 100  # reserved increment type in second descriptor
+                    repeats.append(bytes(pair))
+                if pdt in tails:
+                    end = ec.codes_get(handle, "offsetSection5")
+                    cases.append(bytes(raw))
+                    for back in tails[pdt]:
+                        bad = raw.copy()
+                        assert bad[end-back] in (0,1), (pdt,back)
+                        bad[end-back] += 1
+                        cases.append(bytes(bad))
                 raw[ec.codes_get(handle, "offsetSection4") + 10] = 1
                 expected.extend(raw)
             finally:
                 ec.codes_release(handle)
+    probe = directory / "tails.grib2"
+    probe.write_bytes(b"".join(cases))
+    run = subprocess.run(["node", CLI, "verify", probe], capture_output=True, text=True)
+    statuses = [json.loads(line)["status"] for line in run.stdout.splitlines()]
+    expected_status = [s for n in PRODUCTS if n in tails
+                       for s in ["ready"] + ["malformed"]*len(tails[n])]
+    assert statuses == expected_status, (run.stdout,run.stderr)
+    print("Dynamic tails:", len(tails), "valid,", len(cases)-len(tails), "invalid")
+    probe.write_bytes(b"".join(repeats))
+    run = subprocess.run(["node", CLI, "verify", probe], capture_output=True, text=True)
+    statuses = [json.loads(line)["status"] for line in run.stdout.splitlines()]
+    assert statuses == ["ready","malformed"]*12, (run.stdout,run.stderr)
+    print("Repeated statistical ranges: 12 valid, 12 invalid")
     output = subprocess.check_output(["node", CLI, "inventory", path], text=True)
     assert output == subprocess.check_output(["node", CLI, "range-inventory", path], text=True)
     times = subprocess.check_output(["node", CLI, "interval", path, "all"], text=True)
