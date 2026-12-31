@@ -65,6 +65,25 @@ def check(base, products):
             ec.codes_release(h)
         batch.extend(msg)
 
+    converted = subprocess.check_output(["node", EDITOR, "--ieee"], input=batch)
+    offset = 0
+    for (pdt, section), values in zip(products, expected, strict=True):
+        size = int.from_bytes(converted[offset+8:offset+16], "big")
+        msg = converted[offset:offset+size]
+        assert size == len(msg) and msg.endswith(b"7777")
+        offset += size
+        h = ec.codes_new_from_message(msg)
+        try:
+            assert ec.codes_get(h,"dataRepresentationTemplateNumber") == 4
+            assert msg[ec.codes_get(h,"offsetSection4"):ec.codes_get(h,"offsetSection5")] == section
+            assert msg[ec.codes_get(h,"offsetSection3"):ec.codes_get(h,"offsetSection4")] == base[ec.codes_get(h,"offsetSection3"):start]
+            actual = ec.codes_get_values(h)
+            if ec.codes_get(h,"bitmapPresent"):
+                actual[ec.codes_get_array(h,"bitmap")==0] = np.nan
+            np.testing.assert_array_equal(actual,values,err_msg=f"4.{pdt} / 5.{drt} to IEEE")
+        finally:
+            ec.codes_release(h)
+    assert offset == len(converted)
     output = subprocess.check_output(["node", EDITOR, "--windows"], input=batch)
     lines = csv.reader(io.StringIO(output.decode()))
     rows = (row for row in lines if row)

@@ -13,6 +13,12 @@ fn main raise {
     read_input(),
     jpeg_decoder=@grib.openjpeg_decode,
   )
+  if @env.args()[2:] is ["--ieee"] {
+    for i in 0..<archive.field_count() {
+      write_output(archive.repack_ieee(i))
+    }
+    return
+  }
   if @env.args()[2:] is ["--ensemble"] {
     fn code(value : Int32?) -> Int32 {
       value.unwrap_or(-1)

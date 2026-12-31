@@ -447,6 +447,17 @@ fn encode_floating(
   let bitmap = build_presence(values)
   let data_length = 5 + bitmap.present * width
   let writer = message_writer(grid, product, bitmap, 12, data_length)
+  finish_floating(writer, bitmap, values, width, data_length)
+}
+
+///|
+fn finish_floating(
+  writer : BinaryWriter,
+  bitmap : Presence,
+  values : Array[Double?],
+  width : Int32,
+  data_length : Int32,
+) -> Bytes raise GribError {
   writer.section(5, 12)
   writer.integer(bitmap.present.to_uint64(), 4)
   writer.integer(4UL, 2)
@@ -471,4 +482,99 @@ fn encode_floating(
   }
   writer.literal(b"7777")
   Bytes::from_array(writer.bytes[:])
+}
+
+///|
+/// Write a standalone raster field in section 3 scan order. Reuse the
+/// identification, grid and product definitions. Materialize a fresh bitmap.
+pub fn Archive::write_scan_ieee(
+  self : Archive,
+  index : Int32,
+  values : Array[Double?],
+  single~ : Bool = false,
+) -> Bytes raise GribError {
+  let f = self.field(index)
+  let grid = f.grid_definition
+  let product = f.product_definition
+  let ident = f.identification
+  let template = u16(self.bytes, grid.offset + 12)
+  if (template >= 50 && template <= 53) || (template >= 61 && template <= 63) {
+    raise Unsupported(
+      grid.offset,
+      "spectral coefficients require spectral packing",
+    )
+  }
+  if values.length().to_uint64() != unsigned(self.bytes, grid.offset + 6, 4) {
+    raise Invalid(grid.offset + 6, "scan value count differs from grid")
+  }
+  if values.length() > 10000000 {
+    raise Unsupported(grid.offset, "raster writer exceeds ten million points")
+  }
+  // Section 2 may be inherited across repeated fields. Keep only the most
+  // recent local-use section in this message, never another field's data.
+  let mut pos = ident.offset + ident.length
+  let mut local : Span? = None
+  while pos < product.offset {
+    let len = bounded_int(unsigned(self.bytes, pos, 4), pos)
+    if len < 5 || len > product.offset - pos {
+      raise Invalid(pos, "invalid intervening section")
+    }
+    if byte_at(self.bytes, pos + 4) == 2 {
+      local = Some({ offset: pos, length: len, })
+    }
+    pos += len
+  }
+  let width = if single { 4 } else { 8 }
+  let bitmap = build_presence(values)
+  let data_length = 5 + bitmap.present * width
+  let local_length = match local {
+    Some(s) => s.length
+    None => 0
+  }
+  let total = 32L +
+    ident.length.to_int64() +
+    local_length.to_int64() +
+    grid.length.to_int64() +
+    product.length.to_int64() +
+    bitmap.section_size().to_int64() +
+    data_length.to_int64()
+  if total > 2147483647L {
+    raise Unsupported(grid.offset, "output exceeds indexing limit")
+  }
+  let writer : BinaryWriter = { bytes: [], }
+  for i in 0..<8 {
+    writer.bytes.push(self.bytes[f.message.offset + i])
+  }
+  writer.integer(total.to_uint64(), 8)
+  fn copy_span(s : Span) -> Unit {
+    for i in 0..<s.length {
+      writer.bytes.push(self.bytes[s.offset + i])
+    }
+  }
+  copy_span(ident)
+  if local is Some(s) {
+    copy_span(s)
+  }
+  copy_span(grid)
+  copy_span(product)
+  finish_floating(writer, bitmap, values, width, data_length)
+}
+
+///|
+/// Decode each sample once, including spatial differencing and bitmap reuse.
+pub fn Archive::repack_ieee(
+  self : Archive,
+  index : Int32,
+  single~ : Bool = false,
+) -> Bytes raise GribError {
+  let scan = self.decode_scan(index)
+  if scan.length() > 10000000 {
+    raise Unsupported(scan.payload, "raster writer exceeds ten million points")
+  }
+  let cursor = scan.difference.map(_ => difference_cursor())
+  let values = []
+  for i in 0..<scan.length() {
+    values.push(scan.read_value(i, cursor))
+  }
+  self.write_scan_ieee(index, values, single~)
 }
