@@ -513,21 +513,21 @@ pub fn Archive::write_scan_ieee(
   // Section 2 may be inherited across repeated fields. Keep only the most
   // recent local-use section in this message, never another field's data.
   let mut pos = ident.offset + ident.length
-  let mut local : Span? = None
+  let mut section_two : Span? = None
   while pos < product.offset {
     let len = bounded_int(unsigned(self.bytes, pos, 4), pos)
     if len < 5 || len > product.offset - pos {
       raise Invalid(pos, "invalid intervening section")
     }
     if byte_at(self.bytes, pos + 4) == 2 {
-      local = Some({ offset: pos, length: len, })
+      section_two = Some({ offset: pos, length: len, })
     }
     pos += len
   }
   let width = if single { 4 } else { 8 }
   let bitmap = build_presence(values)
   let data_length = 5 + bitmap.present * width
-  let local_length = match local {
+  let local_length = match section_two {
     Some(s) => s.length
     None => 0
   }
@@ -545,14 +545,14 @@ pub fn Archive::write_scan_ieee(
   for i in 0..<8 {
     writer.bytes.push(self.bytes[f.message.offset + i])
   }
-  writer.integer(total.to_uint64(), 8)
+  writer.integer(total.reinterpret_as_uint64(), 8)
   fn copy_span(s : Span) -> Unit {
     for i in 0..<s.length {
       writer.bytes.push(self.bytes[s.offset + i])
     }
   }
   copy_span(ident)
-  if local is Some(s) {
+  if section_two is Some(s) {
     copy_span(s)
   }
   copy_span(grid)

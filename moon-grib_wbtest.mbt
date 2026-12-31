@@ -140,3 +140,28 @@ test "grid and packed count are validated before spatial differencing" {
   }
   assert_true(rejected)
 }
+
+///|
+test "standalone IEEE output preserves scan order and replaces the missing mask" {
+  let src = open_archive(fixture(16, true))
+  let original = src.decode_scan(0)
+  let copy = open_archive(src.repack_ieee(0))
+  let restored = copy.decode_scan(0)
+  for i in 0..<6 {
+    assert_eq(restored.at(i), original.at(i))
+  }
+  let update = [None, Some(0.0), Some(-2.5), None, Some(4.0), Some(3.25)]
+  let raw = src.write_scan_ieee(0, update, single=true)
+  let changed = open_archive(raw).decode_scan(0)
+  for i in 0..<6 {
+    assert_eq(changed.at(i), update[i])
+  }
+  let rejected = try {
+    ignore(src.write_scan_ieee(0, []))
+    false
+  } catch {
+    Invalid(_, _) => true
+    _ => false
+  }
+  assert_true(rejected)
+}
