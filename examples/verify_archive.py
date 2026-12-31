@@ -11,7 +11,7 @@ import zipfile
 from pathlib import Path
 
 import eccodes as ec
-from verify_matrix import check
+from verify_matrix import check, EDITOR
 
 REV = "6614be6f651c4dd6fd22c7d80decdc2208a19ce0"
 FILES = {
@@ -135,6 +135,8 @@ def verify_nam(path):
 
 def compare_nam(stream, path, rows, name):
     total = 0
+    converted = subprocess.check_output(["node", EDITOR, "--ieee"], input=path.read_bytes())
+    offset = 0
     for index in range(len(rows)):
         h = ec.codes_grib_new_from_file(stream)
         assert h is not None
@@ -144,6 +146,21 @@ def compare_nam(stream, path, rows, name):
             values = ec.codes_get_values(h)
             if ec.codes_get(h,"numberOfMissing"):
                 values[values == ec.codes_get(h,"missingValue")] = np.nan
+            size = int.from_bytes(converted[offset+8:offset+16],"big")
+            assert size >= 20 and offset+size <= len(converted)
+            decoded = ec.codes_new_from_message(converted[offset:offset+size])
+            offset += size
+            try:
+                assert ec.codes_get(decoded,"dataRepresentationTemplateNumber") == 4
+                for key in ("gridDefinitionTemplateNumber","productDefinitionTemplateNumber",
+                            "parameterCategory","parameterNumber","scanningMode"):
+                    assert ec.codes_get(decoded,key) == ec.codes_get(h,key)
+                actual = ec.codes_get_values(decoded)
+                if ec.codes_get(decoded,"bitmapPresent"):
+                    actual[ec.codes_get_array(decoded,"bitmap")==0] = np.nan
+                np.testing.assert_allclose(actual,values,rtol=0,atol=1e-10,equal_nan=True)
+            finally:
+                ec.codes_release(decoded)
             lat = ec.codes_get_array(h,"latitudes")
             lon = (ec.codes_get_array(h,"longitudes")+180)%360-180
         finally:
@@ -157,6 +174,7 @@ def compare_nam(stream, path, rows, name):
             actual = [float(r[key]) if r[key] else np.nan for r in samples]
             np.testing.assert_allclose(actual,expected,rtol=0,atol=tol,equal_nan=True,err_msg=f"{index} {key}")
         total += len(samples)
+    assert offset == len(converted)
     print(name,len(rows),total)
 
 
